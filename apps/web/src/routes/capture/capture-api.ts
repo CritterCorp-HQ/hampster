@@ -1,4 +1,5 @@
 /** Queries and mutations of the capture screen and the queue "Zu klären" (HAM-3). */
+import type { ScanType } from "@hampster/core";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api.ts";
 import { ApiError, mediaKey } from "../catalog/catalog-api.ts";
@@ -77,10 +78,15 @@ export function useCaptureMutations(workspaceId: string) {
 
   return {
     scan: useMutation({
-      mutationFn: async ({ code, condition, acquiredOn }: { code: string } & CopyDefaults) => {
+      mutationFn: async ({
+        code,
+        condition,
+        acquiredOn,
+        type,
+      }: { code: string; type: ScanType } & CopyDefaults) => {
         const res = await api.workspaces[":workspaceId"].scans.$post({
           param: { workspaceId },
-          json: { code, condition: condition as "good" | null, acquiredOn },
+          json: { code, condition: condition as "good" | null, acquiredOn, type },
         });
         if (!res.ok) return failure(res);
         return res.json();
@@ -119,6 +125,16 @@ export function useCaptureMutations(workspaceId: string) {
         act(
           await api.workspaces[":workspaceId"].scans[":scanId"].copy.$post({
             param: param(scanId),
+          }),
+        ),
+      onSuccess: refresh,
+    }),
+    pick: useMutation({
+      mutationFn: async ({ scanId, index }: { scanId: string; index: number }) =>
+        act(
+          await api.workspaces[":workspaceId"].scans[":scanId"].pick.$post({
+            param: param(scanId),
+            json: { index },
           }),
         ),
       onSuccess: refresh,

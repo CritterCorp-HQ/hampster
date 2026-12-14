@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import sharp from "sharp";
 
-type SourceName = "dnb" | "open-library" | "google-books";
+type SourceName = "dnb" | "open-library" | "google-books" | "musicbrainz";
 
 const fixture = (path: string) => {
   try {
@@ -59,7 +59,21 @@ export async function createFakeSources() {
         "json",
         "not-found.json",
       );
-    if (u.host === "covers.openlibrary.org")
+    if (u.host === "musicbrainz.org") {
+      const mode = state.behaviour.musicbrainz;
+      if (mode === "429") return new Response("{}", { status: 429 });
+      if (mode === "timeout") throw new DOMException("The operation timed out", "TimeoutError");
+      const id = /\/ws\/2\/release\/([^/?]+)/.exec(u.pathname)?.[1];
+      if (id) {
+        const body = fixture(`musicbrainz/release/${id}.json`);
+        return new Response(body ?? "{}", { status: body ? 200 : 404 });
+      }
+      const code = /\d{12,13}/.exec(u.searchParams.get("query") ?? "")?.[0] ?? "";
+      return new Response(
+        fixture(`musicbrainz/${code}.json`) ?? fixture("musicbrainz/not-found.json"),
+      );
+    }
+    if (u.host === "covers.openlibrary.org" || u.host === "coverartarchive.org")
       return new Response(new Uint8Array(cover), { headers: { "content-type": "image/png" } });
     return new Response("", { status: 404 });
   };

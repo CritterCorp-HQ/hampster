@@ -1,0 +1,33 @@
+{
+  "id": "22222222-2222-4222-8222-222222222222",
+  "title": "Kind of Blue",
+  "date": "1997-08-19",
+  "country": "US",
+  "artist-credit": [
+    {
+      "name": "Miles Davis",
+      "artist": {
+        "name": "Miles Davis"
+      }
+    }
+  ],
+  "label-info": [
+    {
+      "catalog-number": "CK 64935",
+      "label": {
+        "name": "Columbia"
+      }
+    }
+  ],
+  "media": [
+    {
+      "format": "CD"
+    }
+  ],
+  "release-group": {
+    "primary-type": "Album"
+  },
+  "cover-art-archive": {
+    "front": true
+  }
+}

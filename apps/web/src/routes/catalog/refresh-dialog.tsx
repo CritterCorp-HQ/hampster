@@ -18,6 +18,7 @@ import { IconRefresh } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { CandidateList } from "./candidate-list.tsx";
 import { previewRefresh, type RefreshPreview, useCatalogMutations } from "./catalog-api.ts";
 import { useLanguageName } from "./edition-form.tsx";
 
@@ -32,6 +33,9 @@ const FIELD_LABEL = {
   language: "edition.language",
   pages: "edition.pages",
   format: "edition.format",
+  catalogueNumber: "edition.catalogueNumber",
+  country: "edition.country",
+  discs: "edition.discsMusic",
 } as const;
 
 export function RefreshButton({
@@ -43,16 +47,21 @@ export function RefreshButton({
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const preview = useMutation({ mutationFn: () => previewRefresh(workspaceId, editionId) });
+  const preview = useMutation({
+    mutationFn: (releaseIds?: Record<string, string>) =>
+      previewRefresh(workspaceId, editionId, releaseIds),
+  });
 
   const start = () => {
     setOpen(true);
-    preview.mutate();
+    preview.mutate(undefined);
   };
   const close = () => {
     setOpen(false);
     preview.reset();
   };
+
+  const ambiguous = preview.data?.status === "ambiguous" ? preview.data : null;
 
   // "Alles aktuell" needs no dialog, only a note.
   const current = preview.data?.status === "current";
@@ -82,6 +91,19 @@ export function RefreshButton({
         )}
         {preview.isError && <Alert color="red">{t("refresh.failed")}</Alert>}
         {preview.data?.status === "no_data" && <Alert color="yellow">{t("refresh.noData")}</Alert>}
+        {ambiguous && (
+          <Stack gap="sm">
+            <Text size="sm">{t("refresh.ambiguous")}</Text>
+            <CandidateList
+              candidates={ambiguous.candidates}
+              total={ambiguous.total}
+              pickLabel={t("candidates.pick")}
+              onPick={(index) =>
+                preview.mutate(ambiguous.candidates[index]?.ids as Record<string, string>)
+              }
+            />
+          </Stack>
+        )}
         {preview.data?.status === "differences" && (
           <Differences
             workspaceId={workspaceId}

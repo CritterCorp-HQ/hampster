@@ -62,10 +62,17 @@ HAM-2, for books by ISBN; the decisions are in
 - **Covers** are fetched by the server only from each source's known hosts (https, no
   credentials, at most 3 redirects, each checked), processed like an upload and never hotlinked;
   placeholders count as no cover.
-- **Corrections and refresh:** "Daten aktualisieren" on the edition page (editors, only with an
-  ISBN barcode) shows a dialog per differing field; uncorrected fields are preselected, fields
+- **Corrections and refresh:** "Daten aktualisieren" on the edition page (editors, with an
+  ISBN barcode, or any barcode for records) shows a dialog per differing field; uncorrected fields are preselected, fields
   the person changed (and an uploaded cover) are marked "von dir geändert" and not selected.
   Editions without a snapshot can be enriched the same way. "Alles aktuell" if nothing differs.
+- **Records (HAM-5):** a non-ISBN EAN (or the type "Musik") is looked up at
+  [MusicBrainz](../integrations/musicbrainz.md): title, artists, label (publisher), catalogue
+  number, year of the pressing, country, format, number of discs, cover. Several releases that
+  differ in what we fill are shown as candidates to pick from ([ADR 0107](../adr/0107-routing-by-code-and-type-candidates-instead-of-guessing.md));
+  the snapshot keeps the release ID, and "Daten aktualisieren" uses it before the barcode.
+  `POST …/lookup` takes an optional `type` and answers `found`, `ambiguous` (with `candidates`),
+  `not_found` or `exists`; `POST …/lookup/release` fetches one picked release.
 - **Attribution:** the edition page permanently shows "Daten von … · abgerufen am …".
 - **Settings** ("Datenquellen", owners): each source on or off (default on) with its last success
   and last error (green, yellow, red). Disabled sources are not asked.

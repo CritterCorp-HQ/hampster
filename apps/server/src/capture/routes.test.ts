@@ -1,6 +1,13 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { copies, dataSources, editionCovers, editions, scans } from "../db/schema.ts";
+import {
+  copies,
+  dataSources,
+  editionCovers,
+  editionSnapshots,
+  editions,
+  scans,
+} from "../db/schema.ts";
 import { createFakeSources } from "../test/fake-sources.ts";
 import { createTestDatabase } from "../test/harness.ts";
 import { createWorld, json, type World } from "../test/world.ts";
@@ -344,11 +351,137 @@ describe("data sources", () => {
       (await json<{ allSourcesDisabled: boolean }>(await world.editor.get(`${base()}/scans`)))
         .allSourcesDisabled,
     ).toBe(false);
-    for (const source of ["dnb", "open-library", "google-books"])
+    for (const source of ["dnb", "open-library", "google-books", "musicbrainz"])
       await world.owner.put(`${base()}/data-sources/${source}`, { enabled: false });
     expect(
       (await json<{ allSourcesDisabled: boolean }>(await world.editor.get(`${base()}/scans`)))
         .allSourcesDisabled,
     ).toBe(true);
+  });
+});
+
+describe("records", () => {
+  const ABBEY_ROAD = "6025479247712";
+  const KIND_OF_BLUE = "0946382416216";
+  const NEVERMIND = "7243855229254";
+
+  const editionOf = async (id: string) =>
+    json<{
+      title: string;
+      type: string;
+      format: string | null;
+      publisher: string | null;
+      year: number | null;
+      creators: { name: string; role: string }[];
+      details: Record<string, unknown>;
+    }>(await world.editor.get(`${base()}/editions/${id}`));
+
+  it("adds a record with one release found by its barcode", async () => {
+    await scan(ABBEY_ROAD);
+    await world.scanWorker.idle();
+    const [item] = (await get("/scans")).items;
+    expect(item?.status).toBe("added");
+    expect(item?.cover).toBeTruthy();
+    expect(await editionOf(item?.editionId ?? "")).toMatchObject({
+      title: "Abbey Road",
+      type: "music",
+      format: "lp",
+      publisher: "Apple Records",
+      year: 1969,
+      creators: [{ name: "The Beatles", role: "artist" }],
+      details: { catalogueNumber: "PCS 7088", country: "GB", discs: 1 },
+    });
+    const [snapshot] = await database.db.select().from(editionSnapshots);
+    expect(snapshot?.releaseIds).toEqual({ musicbrainz: "11111111-1111-4111-8111-111111111111" });
+  });
+
+  it("merges releases that are equal in everything we fill", async () => {
+    await scan(NEVERMIND);
+    await world.scanWorker.idle();
+    expect((await get("/scans")).items[0]?.status).toBe("added");
+  });
+
+  it("lists several different releases and creates the picked one", async () => {
+    await scan(KIND_OF_BLUE, { condition: "good" });
+    await world.scanWorker.idle();
+    const [entry] = (await get("/scans/queue")).items;
+    expect(entry?.status).toBe("ambiguous");
+    expect(await countOf(editions)).toBe(0);
+    const candidates = (
+      entry as unknown as {
+        candidates: { total: number; items: { values: { catalogueNumber: string } }[] };
+      }
+    ).candidates;
+    expect(candidates.total).toBe(2);
+    expect(candidates.items.map((c) => c.values.catalogueNumber)).toEqual(["CK 64935", "CL 1355"]);
+
+    const picked = await world.editor.post(`${base()}/scans/${entry?.id}/pick`, { index: 1 });
+    expect(picked.status).toBe(200);
+    const [edition] = await database.db.select().from(editions);
+    expect(edition).toMatchObject({ title: "Kind of Blue", format: "lp", barcode: KIND_OF_BLUE });
+    expect((await database.db.select().from(copies))[0]?.condition).toBe("good");
+    expect((await database.db.select().from(editionSnapshots))[0]?.releaseIds).toEqual({
+      musicbrainz: "33333333-3333-4333-8333-333333333333",
+    });
+    expect(await statusOf(entry?.id ?? "")).toBe("added");
+    expect(
+      (await world.editor.post(`${base()}/scans/${entry?.id}/pick`, { index: 0 })).status,
+    ).toBe(409);
+  });
+
+  it("can discard an ambiguous entry and never guesses", async () => {
+    await scan(KIND_OF_BLUE);
+    await world.scanWorker.idle();
+    const [entry] = (await get("/scans/queue")).items;
+    expect(
+      (await world.editor.post(`${base()}/scans/${entry?.id}/pick`, { index: 5 })).status,
+    ).toBe(404);
+    expect((await world.editor.post(`${base()}/scans/${entry?.id}/discard`)).status).toBe(200);
+    expect(await countOf(editions)).toBe(0);
+  });
+
+  it("routes by the type choice: an ISBN goes to books on auto and to records when fixed", async () => {
+    await scan(MORT);
+    await world.scanWorker.idle();
+    expect(sources.state.requests).not.toContain("musicbrainz.org");
+
+    sources.state.requests = [];
+    await scan(UNKNOWN_ISBN, { type: "music" });
+    await world.scanWorker.idle();
+    expect(sources.state.requests).toEqual(["musicbrainz.org"]);
+    expect((await get("/scans")).items[0]?.status).toBe("no_data");
+  });
+
+  it("asks only the book sources when the type is a book, whatever the code", async () => {
+    await scan(ABBEY_ROAD, { type: "book" });
+    await world.scanWorker.idle();
+    expect(sources.state.requests).not.toContain("musicbrainz.org");
+  });
+
+  it("puts a failing MusicBrainz into the queue as unreachable", async () => {
+    sources.state.behaviour = { musicbrainz: "429" };
+    await scan(ABBEY_ROAD);
+    await world.scanWorker.idle();
+    const [entry] = (await get("/scans/queue")).items;
+    expect(entry?.status).toBe("unreachable");
+    expect(entry?.detail).toContain("429");
+  });
+
+  it("refreshes a record by the release IDs of its snapshot", async () => {
+    await scan(ABBEY_ROAD);
+    await world.scanWorker.idle();
+    const [item] = (await get("/scans")).items;
+    await database.db
+      .update(editions)
+      .set({ year: 1970 })
+      .where(eq(editions.id, item?.editionId ?? ""));
+    sources.state.requests = [];
+    const preview = await json<{ status: string; differences: { field: string }[] }>(
+      await world.editor.post(`${base()}/editions/${item?.editionId}/refresh`),
+    );
+    expect(preview.status).toBe("differences");
+    expect(preview.differences.map((d) => d.field)).toEqual(["year"]);
+    // By ID, not by a barcode search.
+    expect(sources.state.requests.filter((h) => h === "musicbrainz.org")).toHaveLength(1);
   });
 });

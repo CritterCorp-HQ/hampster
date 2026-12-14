@@ -14,20 +14,33 @@ a decision waits in a queue. The decisions are in
 2. A background worker processes scans oldest first, 2 at a time, one after another per code.
 3. The outcome is one of:
 
-| Status        | Meaning                                                                                  |
-| ------------- | ---------------------------------------------------------------------------------------- |
-| `waiting`     | stored, not picked up yet                                                                |
-| `processing`  | being looked up                                                                          |
-| `added`       | edition (with cover and source snapshot) and copy created, no confirmation               |
-| `no_data`     | queue: no source knows the ISBN, a non-ISBN EAN (no sources yet), or all sources are off |
-| `exists`      | queue: the barcode is already in the collection; never an automatic second copy          |
-| `unreachable` | queue: every enabled source failed (or an unexpected error); may work later              |
-| `resolved`    | a queue entry that was dealt with                                                        |
-| `discarded`   | a queue entry that was dropped                                                           |
-| `undone`      | an added scan that was taken back                                                        |
+| Status        | Meaning                                                                                 |
+| ------------- | --------------------------------------------------------------------------------------- |
+| `waiting`     | stored, not picked up yet                                                               |
+| `processing`  | being looked up                                                                         |
+| `added`       | edition (with cover and source snapshot) and copy created, no confirmation              |
+| `no_data`     | queue: no source knows the code, or all sources of its type are off                     |
+| `exists`      | queue: the barcode is already in the collection; never an automatic second copy         |
+| `unreachable` | queue: every enabled source failed (or an unexpected error); may work later             |
+| `ambiguous`   | queue: several releases fit; up to 10 candidates are listed, a person picks one (HAM-5) |
+| `resolved`    | a queue entry that was dealt with                                                       |
+| `discarded`   | a queue entry that was dropped                                                          |
+| `undone`      | an added scan that was taken back                                                       |
 
 Scans still `waiting` or `processing` at server start are resumed. Finished scans (`added`,
 `resolved`, `discarded`, `undone`) are deleted after 30 days; open queue entries stay.
+
+## Type choice and records (HAM-5)
+
+Under "Für alle Exemplare" the capture screen has a type choice: Automatisch (default), Buch,
+Musik; remembered per browser, stored per scan. Automatisch sends an ISBN to the book sources and
+any other EAN to MusicBrainz; a fixed type asks only that type's sources, so a CD with an ISBN
+goes to the record sources ([ADR 0107](../adr/0107-routing-by-code-and-type-candidates-instead-of-guessing.md)).
+Releases equal in every field we fill are merged; one left is added at once, several become an
+`ambiguous` entry whose candidates (cover, label, catalogue number, country, year, format) the
+queue lists, with "weitere über die Suche" when there are more than 10. Picking one creates it
+with the scan's copy defaults. Records are slower in the worker (MusicBrainz allows one request a
+second), which the asynchronous worker absorbs.
 
 ## Copy defaults
 
@@ -58,7 +71,7 @@ All under `/api/workspaces/:workspaceId`, editors and owners:
 
 | Method and path           | What                                                                       |
 | ------------------------- | -------------------------------------------------------------------------- |
-| `POST /scans`             | `{ code, condition?, acquiredOn? }` → `201 { id, code }` at once           |
+| `POST /scans`             | `{ code, condition?, acquiredOn?, type? }` → `201 { id, code }` at once    |
 | `GET /scans`              | the person's own scans of the last 4 h, newest first, `allSourcesDisabled` |
 | `GET /scans/queue`        | the open queue entries of the collection, oldest first, `total`            |
 | `GET /scans/:id`          | one scan (the form behind "Erfassen" in the queue reads it)                |
@@ -66,6 +79,7 @@ All under `/api/workspaces/:workspaceId`, editors and owners:
 | `POST /scans/:id/discard` | queue entry → `discarded`                                                  |
 | `POST /scans/:id/retry`   | `unreachable` → `waiting`                                                  |
 | `POST /scans/:id/copy`    | `exists` → `resolved`, one more copy with the scan's defaults              |
+| `POST /scans/:id/pick`    | `{ index }`: `ambiguous` → `added` with the candidate's release            |
 | `POST /scans/:id/resolve` | `{ editionId }`: queue entry → `resolved` (medium added by hand)           |
 
 A wrong state answers 409; an unknown scan or edition (or one of another collection) 404.

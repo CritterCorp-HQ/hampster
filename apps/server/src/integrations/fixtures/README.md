@@ -4,3 +4,7 @@ Responses of the three sources, as the integrations' tests replay them (no netwo
 - `google-books/*.json`, `open-library/not-found.json`, `dnb/not-found.xml`: written by hand in the documented response format, except `429.json`,
   which is the live answer for an exhausted keyless quota. Replace them with recordings when the
   quota allows.
+- `musicbrainz/*.json`: written by hand in the documented response format (a search result per
+  barcode, `release/<mbid>.json` per release lookup); the releases are made up. `<barcode>.json`:
+  one release (`6025479247712`), two that differ (`0946382416216`), two equal in every field we
+  fill (`7243855229254`).

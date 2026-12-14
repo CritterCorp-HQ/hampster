@@ -29,6 +29,13 @@
       "when": 1797251828540,
       "tag": "0003_scans",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797259788158,
+      "tag": "0004_music_sources",
+      "breakpoints": true
     }
   ]
 }

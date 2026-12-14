@@ -9,6 +9,7 @@ const COLORS: Record<string, string> = {
   no_data: "yellow",
   exists: "yellow",
   unreachable: "yellow",
+  ambiguous: "yellow",
   resolved: "green",
   discarded: "gray",
   undone: "gray",

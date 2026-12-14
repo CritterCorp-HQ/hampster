@@ -3,19 +3,16 @@
  * at most `concurrency` at a time and never two of the same code in one collection at once, so a
  * repeated code sees the edition the first one created.
  */
-import {
-  editionInputSchema,
-  FORMATS,
-  SCAN_RETENTION_DAYS,
-  type ScanStatus,
-  type SourceValues,
-} from "@hampster/core";
+import { SCAN_RETENTION_DAYS, type ScanStatus, scanTypeSchema } from "@hampster/core";
 import { and, asc, eq, isNotNull, lt } from "drizzle-orm";
-import { editionRow } from "../catalog/edition-row.ts";
-import { isIsbn, type LookupService, lookupService } from "../catalog/lookup-service.ts";
+import {
+  type LookupService,
+  lookupService,
+  type ScanCandidate,
+} from "../catalog/lookup-service.ts";
 import type { Database } from "../db/client.ts";
-import { copies, editionCovers, editionSnapshots, editions, scans } from "../db/schema.ts";
-import { isUniqueViolation } from "../lib/pg-errors.ts";
+import { editions, scans } from "../db/schema.ts";
+import { addEditionFromResult } from "./add-edition.ts";
 
 export const SCAN_CONCURRENCY = 2;
 const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
@@ -30,6 +27,8 @@ interface Outcome {
   createdEdition?: boolean;
   title?: string | null;
   detail?: string | null;
+  /** For `ambiguous`: the merged releases (at most ten) and how many there were. */
+  candidates?: { items: ScanCandidate[]; total: number };
 }
 
 export interface ScanWorker {
@@ -95,6 +94,7 @@ export function createScanWorker({
         createdEdition: outcome.createdEdition ?? false,
         title: outcome.title ?? null,
         detail: outcome.detail ?? null,
+        candidates: outcome.candidates ?? null,
         finishedAt: final ? new Date() : null,
       })
       .where(eq(scans.id, scan.id));
@@ -117,78 +117,43 @@ export function createScanWorker({
   async function decide(scan: ScanRow): Promise<Outcome> {
     const existing = await existingEdition(scan);
     if (existing) return existsOutcome(existing);
-    // No source knows a non-ISBN EAN yet (HAM-4, HAM-5).
-    if (!isIsbn(scan.code)) return { status: "no_data" };
-
-    const sources = await lookup.sourceRows(scan.workspaceId);
-    if (!sources.some((source) => source.enabled)) return { status: "no_data" };
-
-    const result = await lookup.ask(scan.workspaceId, scan.code);
-    const snapshot = lookup.toSnapshot(result, new Date());
-    if (!snapshot) {
-      const errors = result.outcomes.filter((o) => o.status === "error");
-      if (errors.length > 0 && errors.length === result.outcomes.length)
+    const located = await lookup.locate(
+      scan.workspaceId,
+      scan.code,
+      scanTypeSchema.catch("auto").parse(scan.mediaType),
+    );
+    if (located.kind === "none") {
+      const errors = located.outcomes.filter((o) => o.status === "error");
+      if (errors.length > 0 && errors.length === located.outcomes.length)
         return {
           status: "unreachable",
           detail: errors.map((o) => `${o.id}: ${o.status === "error" ? o.message : ""}`).join("; "),
         };
       return { status: "no_data" };
     }
+    if (located.kind === "ambiguous")
+      return {
+        status: "ambiguous",
+        candidates: { items: located.candidates, total: located.total },
+      };
 
-    const { pages, format, ...values } = result.values as SourceValues;
-    const parsed = editionInputSchema.safeParse({
-      ...values,
-      type: "book",
-      format: format && (FORMATS.book as readonly string[]).includes(format) ? format : null,
-      barcode: scan.code,
-      details: { pages },
+    const added = await addEditionFromResult({
+      db,
+      lookup,
+      scan,
+      type: located.type,
+      result: located.result,
     });
-    if (!parsed.success) return { status: "no_data" };
-    const edition = parsed.data;
-
-    try {
-      return await db.transaction(async (tx) => {
-        const [created] = await tx
-          .insert(editions)
-          .values({ workspaceId: scan.workspaceId, ...editionRow(edition) })
-          .returning({ id: editions.id });
-        if (!created) throw new Error("edition insert returned no row");
-        const [copy] = await tx
-          .insert(copies)
-          .values({ editionId: created.id, condition: scan.condition, acquiredOn: scan.acquiredOn })
-          .returning({ id: copies.id });
-        await tx.insert(editionSnapshots).values({
-          editionId: created.id,
-          barcode: snapshot.barcode,
-          sources: snapshot.sources,
-          fetchedAt: new Date(snapshot.fetchedAt),
-          values: snapshot.values as unknown as Record<string, unknown>,
-          raw: snapshot.raw as Record<string, string>,
-          coverSourceHash: snapshot.coverSourceHash,
-          // Stored as delivered, so a refresh sees the cover as unchanged.
-          coverStoredHash: result.cover?.hash ?? null,
-        });
-        if (result.cover)
-          await tx.insert(editionCovers).values({
-            editionId: created.id,
-            image: result.cover.image,
-            thumbnail: result.cover.thumbnail,
-            hash: result.cover.hash,
-          });
-        return {
-          status: "added" as const,
-          editionId: created.id,
-          copyId: copy?.id ?? null,
-          createdEdition: true,
-          title: edition.title,
-        };
-      });
-    } catch (error) {
-      if (!isUniqueViolation(error)) throw error;
-      const winner = await existingEdition(scan);
-      if (winner) return existsOutcome(winner);
-      throw error;
-    }
+    if (added.status === "no_data") return { status: "no_data" };
+    if (added.status === "exists")
+      return existsOutcome({ id: added.editionId, title: added.title });
+    return {
+      status: "added",
+      editionId: added.editionId,
+      copyId: added.copyId,
+      createdEdition: true,
+      title: added.title,
+    };
   }
 
   async function process(scan: ScanRow) {

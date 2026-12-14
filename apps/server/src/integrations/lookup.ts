@@ -5,6 +5,7 @@
 import {
   BOOK_SOURCES,
   mergeSources,
+  type ReleaseIds,
   type SourceId,
   type SourceValues,
   type ValueField,
@@ -16,7 +17,9 @@ import { googleBooks } from "./google-books.ts";
 import { openLibrary } from "./open-library.ts";
 import { type BookSource, SourceError, type SourceResult } from "./types.ts";
 
-export const SOURCES: Record<SourceId, BookSource> = {
+type BookSourceId = (typeof BOOK_SOURCES)[number];
+
+export const SOURCES: Record<BookSourceId, BookSource> = {
   dnb,
   "open-library": openLibrary,
   "google-books": googleBooks,
@@ -30,13 +33,16 @@ export type SourceOutcome =
   | { id: SourceId; status: "error"; message: string };
 
 export interface LookupResult {
-  isbn: string;
+  /** The code that was looked up. */
+  barcode: string;
   values: SourceValues;
   origin: Partial<Record<ValueField, SourceId>>;
   outcomes: SourceOutcome[];
   /** The raw responses of the sources that answered. */
   raw: Partial<Record<SourceId, string>>;
   cover: (ProcessedCover & { source: SourceId }) | null;
+  /** The sources' release IDs of what was found (records), kept in the snapshot. */
+  releaseIds: ReleaseIds;
 }
 
 function failure(error: unknown): string {
@@ -45,12 +51,12 @@ function failure(error: unknown): string {
 }
 
 export async function lookupBook({
-  isbn,
+  code,
   enabled,
   fetch,
   timeoutMs = SOURCE_TIMEOUT_MS,
 }: {
-  isbn: string;
+  code: string;
   enabled: readonly SourceId[];
   fetch: typeof globalThis.fetch;
   timeoutMs?: number;
@@ -63,7 +69,7 @@ export async function lookupBook({
       const signal = AbortSignal.timeout(timeoutMs);
       let result: SourceResult | null;
       try {
-        result = await source.lookup(isbn, { fetch, signal });
+        result = await source.lookup(code, { fetch, signal });
       } catch (error) {
         return { id, outcome: { id, status: "error", message: failure(error) } as SourceOutcome };
       }
@@ -97,5 +103,13 @@ export async function lookupBook({
   const cover = best
     ? { image: best.image, thumbnail: best.thumbnail, hash: best.hash, source: best.source }
     : null;
-  return { isbn, values, origin, outcomes: settled.map((entry) => entry.outcome), raw, cover };
+  return {
+    barcode: code,
+    values,
+    origin,
+    outcomes: settled.map((entry) => entry.outcome),
+    raw,
+    cover,
+    releaseIds: {},
+  };
 }

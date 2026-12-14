@@ -284,6 +284,7 @@ export function catalogRoutes({
                   values: snapshot.values as unknown as Record<string, unknown>,
                   raw: snapshot.raw as Record<string, string>,
                   coverSourceHash: snapshot.coverSourceHash,
+                  releaseIds: snapshot.releaseIds,
                 });
               return created.id;
             });

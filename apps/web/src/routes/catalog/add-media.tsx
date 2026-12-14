@@ -21,11 +21,13 @@ import { useTranslation } from "react-i18next";
 import { useFormat } from "../../i18n/format.ts";
 import { scanQuery, useCaptureMutations } from "../capture/capture-api.ts";
 import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
+import { CandidateList } from "./candidate-list.tsx";
 import {
   ApiError,
   coverFile,
   type LookupResponse,
   type LookupSnapshot,
+  lookupRelease,
   settingsQuery,
   useCatalogMutations,
 } from "./catalog-api.ts";
@@ -88,6 +90,11 @@ export function AddMediaPage() {
     unsupported: boolean;
   } | null>(null);
   const [snapshot, setSnapshot] = useState<LookupSnapshot | null>(null);
+  // Several releases fit the code: the person picks one (HAM-5).
+  const [candidates, setCandidates] = useState<Extract<
+    LookupResponse,
+    { status: "ambiguous" }
+  > | null>(null);
   // The source's cover as a file: while it is still the chosen cover, it counts as the source's.
   const [sourceCover, setSourceCover] = useState<{ file: File; hash: string } | null>(null);
 
@@ -103,6 +110,7 @@ export function AddMediaPage() {
   }, [queued.data, prefilled, edition.type]);
 
   const resetLookup = () => {
+    setCandidates(null);
     setFromLookup(false);
     setNotice(null);
     setSnapshot(null);
@@ -117,9 +125,13 @@ export function AddMediaPage() {
       setExisting({ editionId: result.editionId, title: result.title });
       return;
     }
+    if (result.status === "ambiguous") {
+      setCandidates(result);
+      return;
+    }
     const isbn = result.barcode.startsWith("978") || result.barcode.startsWith("979");
     if (result.status === "found") {
-      setEdition(draftFromLookup(result.values, result.barcode));
+      setEdition(draftFromLookup(result.values, result.barcode, result.type));
       const file = result.cover ? coverFile(result.cover.data) : null;
       setCover(file);
       if (file && result.cover) setSourceCover({ file, hash: result.cover.hash });
@@ -128,7 +140,7 @@ export function AddMediaPage() {
     } else {
       setEdition({ ...emptyEdition(isbn ? "book" : edition.type), barcode: result.barcode });
       setCover(null);
-      setNotice({ found: false, outcomes: result.outcomes, unsupported: !isbn });
+      setNotice({ found: false, outcomes: result.outcomes, unsupported: result.unsupported });
     }
     setErrors({});
     setRound((n) => n + 1);
@@ -222,6 +234,22 @@ export function AddMediaPage() {
         <Stack gap="md">
           <LookupField workspaceId={workspaceId} onResult={onLookup} />
           {notice && <LookupNotice {...notice} />}
+          {candidates && (
+            <Stack gap="xs">
+              <Text size="sm" fw={500}>
+                {t("candidates.title")}
+              </Text>
+              <CandidateList
+                candidates={candidates.candidates}
+                total={candidates.total}
+                pickLabel={t("candidates.pick")}
+                onPick={async (index) => {
+                  const ids = candidates.candidates[index]?.ids as Record<string, string>;
+                  onLookup(await lookupRelease(workspaceId, candidates.barcode, ids));
+                }}
+              />
+            </Stack>
+          )}
           {existing && fromLookup && (
             <Alert color="yellow" icon={<IconAlertTriangle size={16} />}>
               <Stack gap="sm">

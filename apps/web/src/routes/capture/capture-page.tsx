@@ -1,5 +1,5 @@
 /** "Erfassen": codes in, one after the other, without a click per item (HAM-3). */
-import { CONDITIONS, normalizeBarcode } from "@hampster/core";
+import { CONDITIONS, normalizeBarcode, SCAN_TYPES, type ScanType } from "@hampster/core";
 import {
   ActionIcon,
   Alert,
@@ -47,6 +47,19 @@ const FRAME_COLORS: Record<NonNullable<Flash> | "idle", string> = {
 };
 const FLASH_MS = 1500;
 const OPEN = ["waiting", "processing"];
+const TYPE_KEY = "hampster.captureType";
+
+/** The type choice is remembered per browser (ADR 0107). */
+function readType(): ScanType {
+  try {
+    const stored = localStorage.getItem(TYPE_KEY);
+    return (SCAN_TYPES as readonly (string | null)[]).includes(stored)
+      ? (stored as ScanType)
+      : "auto";
+  } catch {
+    return "auto";
+  }
+}
 
 export function CapturePage() {
   const { t } = useTranslation();
@@ -60,6 +73,7 @@ export function CapturePage() {
   const [defaultsOpen, setDefaultsOpen] = useState(false);
   const [condition, setCondition] = useState<string | null>(null);
   const [acquiredOn, setAcquiredOn] = useState("");
+  const [type, setType] = useState<ScanType>(readType);
   const input = useRef<HTMLInputElement>(null);
   const beep = useBeep();
   const [flash, setFlash] = useState<Flash>(null);
@@ -86,7 +100,7 @@ export function CapturePage() {
     beep.play("ok");
     show("pending");
     scan.mutate(
-      { code: normalized, condition, acquiredOn: acquiredOn || null },
+      { code: normalized, condition, acquiredOn: acquiredOn || null, type },
       {
         onSuccess: ({ id }) => awaiting.current.add(id),
         onError: () => {
@@ -196,7 +210,7 @@ export function CapturePage() {
                   <Text size="sm" fw={500}>
                     {t("capture.defaults")}
                   </Text>
-                  {(condition || acquiredOn) && (
+                  {(condition || acquiredOn || type !== "auto") && (
                     <Badge size="xs" variant="light">
                       {t("capture.defaultsSet")}
                     </Badge>
@@ -208,6 +222,25 @@ export function CapturePage() {
                   <Text size="xs" c="dimmed">
                     {t("capture.defaultsHint")}
                   </Text>
+                  <Select
+                    label={t("capture.type.label")}
+                    description={t("capture.type.hint")}
+                    allowDeselect={false}
+                    value={type}
+                    data={SCAN_TYPES.map((value) => ({
+                      value,
+                      label: t(`capture.type.${value}`),
+                    }))}
+                    onChange={(value) => {
+                      const next = (value ?? "auto") as ScanType;
+                      setType(next);
+                      try {
+                        localStorage.setItem(TYPE_KEY, next);
+                      } catch {
+                        // Only a convenience.
+                      }
+                    }}
+                  />
                   <Select
                     label={t("copy.condition")}
                     clearable

@@ -172,9 +172,23 @@ export type LookupSnapshot = NonNullable<Extract<LookupResponse, { status: "foun
 /** Asks the collection's sources for a code; `signal` abandons the wait ("Ohne Daten weiter"). */
 export async function lookupIsbn(workspaceId: string, code: string, signal?: AbortSignal) {
   const res = await api.workspaces[":workspaceId"].lookup.$post(
-    { param: { workspaceId }, json: { code } },
+    { param: { workspaceId }, json: { code, type: "auto" } },
     { init: signal ? { signal } : {} },
   );
+  if (!res.ok) return failure(res);
+  return res.json();
+}
+
+/** One release the person picked from a candidate list (HAM-5). */
+export async function lookupRelease(
+  workspaceId: string,
+  code: string,
+  releaseIds: Record<string, string>,
+) {
+  const res = await api.workspaces[":workspaceId"].lookup.release.$post({
+    param: { workspaceId },
+    json: { code, releaseIds },
+  });
   if (!res.ok) return failure(res);
   return res.json();
 }
@@ -185,10 +199,21 @@ export function coverFile(data: string): File {
   return new File([bytes], "cover.webp", { type: "image/webp" });
 }
 
-export async function previewRefresh(workspaceId: string, editionId: string) {
-  const res = await api.workspaces[":workspaceId"].editions[":editionId"].refresh.$post({
-    param: { workspaceId, editionId },
-  });
+/** `releaseIds`: the release the person picked when several fit. */
+export async function previewRefresh(
+  workspaceId: string,
+  editionId: string,
+  releaseIds?: Record<string, string>,
+) {
+  const res = await api.workspaces[":workspaceId"].editions[":editionId"].refresh.$post(
+    { param: { workspaceId, editionId } },
+    {
+      init: {
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(releaseIds ? { releaseIds } : {}),
+      },
+    },
+  );
   if (!res.ok) return failure(res);
   return res.json();
 }

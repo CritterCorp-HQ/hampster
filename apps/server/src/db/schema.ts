@@ -325,6 +325,8 @@ export const editionSnapshots = pgTable("edition_snapshots", {
   coverSourceHash: text(),
   /** Hash of the cover as stored from it. */
   coverStoredHash: text(),
+  /** The sources' release IDs (`ReleaseIds`); a refresh asks for these before the barcode. */
+  releaseIds: jsonb().$type<Record<string, string>>().notNull().default({}),
 });
 
 /** A collection's switch and last outcomes per data source; a missing row means enabled. */
@@ -373,8 +375,12 @@ export const scans = pgTable(
     createdEdition: boolean().notNull().default(false),
     /** The title at that moment, for the lists when the edition is gone. */
     title: text(),
+    /** The type choice of that moment (`ScanType`): `auto`, `book`, `music`. */
+    mediaType: text().notNull().default("auto"),
     /** The sources' errors for `unreachable`, for the queue. */
     detail: text(),
+    /** The merged releases an `ambiguous` scan lists (`ScanCandidate`), at most ten of `total`. */
+    candidates: jsonb().$type<{ items: unknown[]; total: number }>(),
     createdAt: createdAt(),
     /** Set when the scan reaches a final state (added, discarded, undone, resolved). */
     finishedAt: timestamp({ withTimezone: true }),
