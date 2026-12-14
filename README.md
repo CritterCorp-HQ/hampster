@@ -1,4 +1,4 @@
-<img src="apps/web/public/logo.svg" alt="" width="128" align="right">
+<img src="apps/web/public/logo.png" alt="" width="128" align="right">
 
 # Hampster
 
@@ -9,7 +9,8 @@ later shows what is for sale on public showcases.
 
 The name: _hamstern_ is German for hoarding, which is what a media collection is about, and
 [Hampster Dance](https://en.wikipedia.org/wiki/Hampster_Dance) (1998) was a song that ended up as
-a real single. The mascot to come: a hamster with stuffed cheeks and a record under its arm.
+a real single. The mascot: a hamster in a room full of shelves, cheeks stuffed with a record,
+hauling a stack of books, Blu-rays and board games.
 
 Built on the platform of [Budget Budget](https://github.com/Frdnspnzr/budget-budget) (accounts with
 two-factor authentication, shared collections with roles and invitations, one Docker deployment
