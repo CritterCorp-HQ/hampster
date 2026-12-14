@@ -50,6 +50,13 @@
       "when": 1797260463624,
       "tag": "0006_release_search",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797273534576,
+      "tag": "0007_wishes",
+      "breakpoints": true
     }
   ]
 }

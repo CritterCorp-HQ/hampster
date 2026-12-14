@@ -45,3 +45,4 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 | [0104](0104-covers-in-postgresql.md)                 | Covers stored in PostgreSQL, processed with sharp                               | Accepted |
 | [0105](0105-source-snapshot-and-corrected-fields.md) | Source snapshot and corrected fields                                            | Accepted |
 | [0106](0106-capture-through-stored-scans.md)         | Capture through stored scans, processed by a background worker                  | Accepted |
+| [0110](0110-wishes-as-editions-with-a-wish-row.md)   | Wishes are editions with a `wishes` row                                         | Accepted |

@@ -94,7 +94,12 @@ describe("adding media", () => {
       copy: {},
     });
     expect(res.status).toBe(409);
-    expect(await json(res)).toEqual({ error: "barcode_exists", editionId: id, title: "Mort" });
+    expect(await json(res)).toEqual({
+      error: "barcode_exists",
+      editionId: id,
+      title: "Mort",
+      copies: 1,
+    });
 
     // Another copy instead.
     const copy = await world.editor.post(`/workspaces/${world.home}/editions/${id}/copies`, {
@@ -285,9 +290,11 @@ describe("copies", () => {
 
     expect(await json(await world.editor.delete(`${base}/copies/${second.id}`))).toEqual({
       editionDeleted: false,
+      wished: false,
     });
     expect(await json(await world.editor.delete(`${base}/copies/${first.id}`))).toEqual({
       editionDeleted: true,
+      wished: false,
     });
     expect((await world.editor.get(base)).status).toBe(404);
   });

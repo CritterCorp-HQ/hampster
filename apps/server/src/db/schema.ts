@@ -291,6 +291,27 @@ export const copies = pgTable(
   (t) => [index().on(t.editionId)],
 );
 
+/**
+ * An edition the collection wishes for and has no copy of yet (HAM-6, ADR 0110). Adding the first
+ * copy deletes the row; the edition stays.
+ */
+export const wishes = pgTable(
+  "wishes",
+  {
+    editionId: uuid()
+      .primaryKey()
+      .references(() => editions.id, { onDelete: "cascade" }),
+    /** `WishPriority`. */
+    priority: text().notNull().default("normal"),
+    note: text(),
+    /** A member of the collection; not a constraint beyond the user, the API checks the membership. */
+    wantedBy: text().references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.priority)],
+);
+
 /** An edition's cover (ADR 0104): WebP, at most 600 px, plus a 120 px thumbnail. */
 export const editionCovers = pgTable("edition_covers", {
   editionId: uuid()

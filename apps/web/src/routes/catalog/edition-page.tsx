@@ -17,6 +17,7 @@ import {
   Title,
   Tooltip,
 } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
 import {
   IconAlertTriangle,
   IconArrowLeft,
@@ -35,6 +36,7 @@ import {
   type CopyDetail,
   type EditionDetail,
   editionQuery,
+  membersQuery,
   settingsQuery,
   useCatalogMutations,
 } from "./catalog-api.ts";
@@ -55,6 +57,8 @@ import {
   validateEdition,
 } from "./edition-form.tsx";
 import { RefreshButton } from "./refresh-dialog.tsx";
+import { draftFromWish, type WishDraft, WishFields, wishFromDraft } from "./wish-form.tsx";
+import { PriorityBadge } from "./wishlist-page.tsx";
 
 export function EditionPage() {
   const { t } = useTranslation();
@@ -64,16 +68,21 @@ export function EditionPage() {
   const edition = useQuery(editionQuery(workspaceId, editionId));
   const canEdit = workspace?.role === "owner" || workspace?.role === "editor";
 
+  const wished = Boolean(edition.data?.wish);
   const back = (
     <Anchor
       size="sm"
       renderRoot={(props) => (
-        <Link to="/workspaces/$workspaceId" params={{ workspaceId }} {...props} />
+        <Link
+          to={wished ? "/workspaces/$workspaceId/wishes" : "/workspaces/$workspaceId"}
+          params={{ workspaceId }}
+          {...props}
+        />
       )}
     >
       <Group gap={4}>
         <IconArrowLeft size={14} />
-        {t("edition.back")}
+        {wished ? t("wish.back") : t("edition.back")}
       </Group>
     </Anchor>
   );
@@ -97,7 +106,17 @@ export function EditionPage() {
     <Stack gap="xl">
       {back}
       <EditionSection workspaceId={workspaceId} edition={edition.data} canEdit={canEdit} />
-      <CopiesSection workspaceId={workspaceId} edition={edition.data} canEdit={canEdit} />
+      {edition.data.wish && (
+        <WishSection
+          workspaceId={workspaceId}
+          edition={edition.data}
+          wish={edition.data.wish}
+          canEdit={canEdit}
+        />
+      )}
+      {!edition.data.wish && (
+        <CopiesSection workspaceId={workspaceId} edition={edition.data} canEdit={canEdit} />
+      )}
     </Stack>
   );
 }
@@ -139,7 +158,10 @@ function EditionSection({
 
   const remove = async () => {
     await deleteEdition.mutateAsync(edition.id);
-    await navigate({ to: "/workspaces/$workspaceId", params: { workspaceId } });
+    await navigate({
+      to: edition.wish ? "/workspaces/$workspaceId/wishes" : "/workspaces/$workspaceId",
+      params: { workspaceId },
+    });
   };
 
   return (
@@ -225,14 +247,18 @@ function EditionSection({
                       leftSection={<IconTrash size={16} />}
                       onClick={() => setConfirmDelete(true)}
                     >
-                      {t("edition.delete")}
+                      {edition.wish ? t("wish.delete") : t("edition.delete")}
                     </Button>
                   )}
                 </Group>
                 {confirmDelete && (
                   <ConfirmDelete
-                    message={t("edition.deleteConfirm", { title: edition.title })}
-                    confirm={t("edition.deleteReally")}
+                    message={
+                      edition.wish
+                        ? t("wish.deleteConfirm", { title: edition.title })
+                        : t("edition.deleteConfirm", { title: edition.title })
+                    }
+                    confirm={edition.wish ? t("wish.deleteReally") : t("edition.deleteReally")}
                     pending={deleteEdition.isPending}
                     onConfirm={remove}
                     onCancel={() => setConfirmDelete(false)}
@@ -335,12 +361,15 @@ function ConfirmDelete({
   pending,
   onConfirm,
   onCancel,
+  extra,
 }: {
   message: string;
   confirm: string;
   pending: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  /** A third way out, e.g. "Als Wunsch behalten". */
+  extra?: { label: string; onClick: () => void };
 }) {
   const { t } = useTranslation();
   return (
@@ -351,12 +380,118 @@ function ConfirmDelete({
           <Button color="red" size="xs" loading={pending} onClick={onConfirm}>
             {confirm}
           </Button>
+          {extra && (
+            <Button variant="light" size="xs" disabled={pending} onClick={extra.onClick}>
+              {extra.label}
+            </Button>
+          )}
           <Button variant="default" size="xs" onClick={onCancel}>
             {t("edition.cancel")}
           </Button>
         </Group>
       </Stack>
     </Alert>
+  );
+}
+
+// --- The wish --------------------------------------------------------------------------------------
+
+function WishSection({
+  workspaceId,
+  edition,
+  wish,
+  canEdit,
+}: {
+  workspaceId: string;
+  edition: EditionDetail;
+  wish: NonNullable<EditionDetail["wish"]>;
+  canEdit: boolean;
+}) {
+  const { t } = useTranslation();
+  const format = useFormat();
+  const members = useQuery(membersQuery(workspaceId));
+  const { updateWish } = useCatalogMutations(workspaceId);
+  const [draft, setDraft] = useState<WishDraft | null>(null);
+  const [buying, setBuying] = useState(false);
+  const person = members.data?.find((member) => member.userId === wish.wantedBy)?.name;
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!draft) return;
+    await updateWish.mutateAsync({ editionId: edition.id, wish: wishFromDraft(draft) });
+    setDraft(null);
+  };
+
+  return (
+    <Stack gap="md">
+      <Group justify="space-between">
+        <Title order={3}>{t("wish.detailTitle")}</Title>
+        {canEdit && !draft && !buying && (
+          <Group gap="xs">
+            <Button
+              variant="default"
+              size="xs"
+              leftSection={<IconPencil size={14} />}
+              onClick={() => setDraft(draftFromWish(wish))}
+            >
+              {t("wish.edit")}
+            </Button>
+            <Button size="xs" leftSection={<IconPlus size={14} />} onClick={() => setBuying(true)}>
+              {t("wish.purchased")}
+            </Button>
+          </Group>
+        )}
+      </Group>
+      <Card withBorder padding="md">
+        {draft ? (
+          <form onSubmit={save}>
+            <Stack gap="md">
+              <WishFields workspaceId={workspaceId} draft={draft} onChange={setDraft} />
+              {updateWish.isError && <Alert color="red">{t("edition.saveFailed")}</Alert>}
+              <Group>
+                <Button type="submit" size="xs" loading={updateWish.isPending}>
+                  {t("edition.save")}
+                </Button>
+                <Button variant="default" size="xs" onClick={() => setDraft(null)}>
+                  {t("edition.cancel")}
+                </Button>
+              </Group>
+            </Stack>
+          </form>
+        ) : buying ? (
+          <Stack gap="md">
+            <Text size="sm" c="dimmed">
+              {t("wish.purchasedHint")}
+            </Text>
+            <CopyForm
+              workspaceId={workspaceId}
+              editionId={edition.id}
+              initial={{ ...emptyCopy(), acquiredOn: new Date().toISOString().slice(0, 10) }}
+              onDone={() => setBuying(false)}
+            />
+          </Stack>
+        ) : (
+          <Stack gap="xs">
+            <Group gap="sm">
+              <PriorityBadge priority={wish.priority} />
+              {person && (
+                <Text size="sm">
+                  {t("wish.wantedBy")}: {person}
+                </Text>
+              )}
+            </Group>
+            {wish.note && (
+              <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
+                {wish.note}
+              </Text>
+            )}
+            <Text size="xs" c="dimmed">
+              {t("copy.addedOn", { date: format.date(wish.createdAt) })}
+            </Text>
+          </Stack>
+        )}
+      </Card>
+    </Stack>
   );
 }
 
@@ -433,11 +568,17 @@ function CopyCard({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const last = edition.copies.length === 1;
 
-  const remove = async () => {
-    const result = await deleteCopy.mutateAsync({ editionId: edition.id, copyId: copy.id });
+  const remove = async (keepAsWish = false) => {
+    const result = await deleteCopy.mutateAsync({
+      editionId: edition.id,
+      copyId: copy.id,
+      keepAsWish,
+    });
     // The last copy took the edition with it.
     if (result.editionDeleted)
       await navigate({ to: "/workspaces/$workspaceId", params: { workspaceId } });
+    else if (result.wished)
+      notifications.show({ color: "teal", message: t("wish.kept", { title: edition.title }) });
   };
 
   if (editing)
@@ -517,8 +658,9 @@ function CopyCard({
             }
             confirm={t("copy.deleteReally")}
             pending={deleteCopy.isPending}
-            onConfirm={remove}
+            onConfirm={() => remove()}
             onCancel={() => setConfirmDelete(false)}
+            {...(last && { extra: { label: t("wish.keep"), onClick: () => remove(true) } })}
           />
         )}
       </Stack>

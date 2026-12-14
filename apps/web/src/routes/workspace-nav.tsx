@@ -1,6 +1,13 @@
 /** The navigation of a workspace (sidebar, a drawer on phones): the app's screens, then management. */
 import { Badge, Box, Divider, NavLink, Stack, Text, Title } from "@mantine/core";
-import { IconBooks, IconChecklist, IconScan, IconSettings, IconUsers } from "@tabler/icons-react";
+import {
+  IconBooks,
+  IconChecklist,
+  IconGift,
+  IconScan,
+  IconSettings,
+  IconUsers,
+} from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -8,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { meQuery } from "../session.ts";
 import { queueQuery } from "./capture/capture-api.ts";
 
-type Section = "members" | "settings" | "capture" | "queue";
+type Section = "members" | "settings" | "capture" | "queue" | "wishes";
 
 export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name: string }) {
   const { t } = useTranslation();
@@ -51,6 +58,7 @@ export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name:
         {name}
       </Title>
       {link(t("media.title"), icon(IconBooks), "/workspaces/$workspaceId", mediaActive)}
+      {link(t("wish.nav"), icon(IconGift), "/workspaces/$workspaceId/wishes", isActive("wishes"))}
       {canCapture &&
         link(
           t("capture.nav"),
