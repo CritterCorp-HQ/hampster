@@ -5,14 +5,19 @@
  * Roles: editors look up and refresh; only owners switch sources on and off.
  */
 import {
-  BOOK_SOURCES,
   compareCover,
   compareWithSource,
+  detailsOfValues,
   type Edition,
   editionInputSchema,
   FORMATS,
   normalizeBarcode,
+  type ReleaseIds,
+  releaseIdsSchema,
+  SOURCE_IDS,
+  type SourcedType,
   type SourceValues,
+  scanTypeSchema,
   sourceValuesSchema,
   VALUE_FIELDS,
   valuesOfEdition,
@@ -28,23 +33,34 @@ import { isUuid } from "../lib/uuid.ts";
 import { jsonBody } from "../lib/validate.ts";
 import { MAX_COVER_BYTES, processCover, UnsupportedImageError } from "./covers.ts";
 import { editionRow } from "./edition-row.ts";
-import { isIsbn, type LookupService } from "./lookup-service.ts";
+import { isIsbn, type Located, type LookupService } from "./lookup-service.ts";
 
-const sourceId = z.enum(BOOK_SOURCES);
+const sourceId = z.enum(SOURCE_IDS);
 const MAX_RAW = 400_000;
 
 /** What a lookup hands the form and the form hands back on save (ADR 0105). */
 export const snapshotInput = z.object({
   barcode: z.string().max(13),
-  sources: z.array(sourceId).max(BOOK_SOURCES.length),
+  sources: z.array(sourceId).max(SOURCE_IDS.length),
   fetchedAt: z.iso.datetime(),
   values: sourceValuesSchema,
   raw: z.partialRecord(sourceId, z.string().max(MAX_RAW)).default({}),
   coverSourceHash: z.string().max(64).nullable(),
+  /** The sources' release IDs (records); a refresh asks for these before the barcode. */
+  releaseIds: releaseIdsSchema.default({}),
 });
 export type SnapshotInput = z.infer<typeof snapshotInput>;
 
-const lookupInput = z.object({ code: z.string().max(40) });
+const lookupInput = z.object({
+  code: z.string().max(40),
+  /** The type choice (ADR 0107); `auto` routes by the code. */
+  type: scanTypeSchema.default("auto"),
+});
+const releaseInput = z.object({
+  code: z.string().max(40),
+  releaseIds: releaseIdsSchema,
+});
+const refreshInput = z.object({ releaseIds: releaseIdsSchema.optional() });
 const coverInput = z.object({
   data: z.string().max(Math.ceil((MAX_COVER_BYTES * 4) / 3) + 4),
   sourceHash: z.string().max(64),
@@ -61,7 +77,7 @@ const notFound = { error: "not_found" as const };
 export function lookupRoutes({
   db,
   mw: { requireSession, requireWorkspaceRole },
-  lookup: { sourceRows, ask, toSnapshot },
+  lookup: { sourceRows, locate, locateById, toSnapshot },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -76,6 +92,39 @@ export function lookupRoutes({
         }
       : null;
 
+  /** What a lookup answers the form with. */
+  function payload(barcode: string, located: Located) {
+    if (located.kind === "found") {
+      const snapshot = toSnapshot(located.result, new Date());
+      if (snapshot)
+        return {
+          status: "found" as const,
+          barcode,
+          type: located.type,
+          values: located.result.values,
+          outcomes: located.result.outcomes,
+          cover: coverPayload(located.result),
+          snapshot,
+        };
+    }
+    if (located.kind === "ambiguous")
+      return {
+        status: "ambiguous" as const,
+        barcode,
+        type: located.type,
+        candidates: located.candidates,
+        total: located.total,
+        outcomes: located.outcomes,
+      };
+    return {
+      status: "not_found" as const,
+      barcode,
+      outcomes: located.kind === "none" ? located.outcomes : located.result.outcomes,
+      /** No source is on for the type: the form opens with the barcode only. */
+      unsupported: located.kind === "none" && located.noSources,
+    };
+  }
+
   async function findEdition(workspaceId: string, editionId: string) {
     if (!isUuid(editionId)) return undefined;
     const [row] = await db
@@ -89,14 +138,15 @@ export function lookupRoutes({
     new Hono<SessionEnv>()
       .use("*", requireSession)
 
-      // --- The ISBN lookup of "Medium hinzufügen" -------------------------------------------
+      // --- The lookup of "Medium hinzufügen" ----------------------------------------------------
       .post(
         "/:workspaceId/lookup",
         requireWorkspaceRole("editor"),
         jsonBody(lookupInput),
         async (c) => {
           const workspaceId = c.get("workspace").id;
-          const barcode = normalizeBarcode(c.req.valid("json").code);
+          const { code, type } = c.req.valid("json");
+          const barcode = normalizeBarcode(code);
           if (barcode === null) return c.json({ error: "invalid_barcode" as const }, 400);
 
           const [existing] = await db
@@ -110,23 +160,23 @@ export function lookupRoutes({
               editionId: existing.id,
               title: existing.title,
             });
-
-          // No source knows a non-ISBN EAN yet: the form opens with only the barcode.
-          if (!isIsbn(barcode))
-            return c.json({ status: "not_found" as const, barcode, outcomes: [] });
-
-          const result = await ask(workspaceId, barcode);
-          const snapshot = toSnapshot(result, new Date());
-          if (!snapshot)
-            return c.json({ status: "not_found" as const, barcode, outcomes: result.outcomes });
-          return c.json({
-            status: "found" as const,
+          return c.json(payload(barcode, await locate(workspaceId, barcode, type)));
+        },
+      )
+      // A release the person picked from a candidate list.
+      .post(
+        "/:workspaceId/lookup/release",
+        requireWorkspaceRole("editor"),
+        jsonBody(releaseInput),
+        async (c) => {
+          const barcode = normalizeBarcode(c.req.valid("json").code);
+          if (barcode === null) return c.json({ error: "invalid_barcode" as const }, 400);
+          const located = await locateById(
+            c.get("workspace").id,
             barcode,
-            values: result.values,
-            outcomes: result.outcomes,
-            cover: coverPayload(result),
-            snapshot,
-          });
+            c.req.valid("json").releaseIds,
+          );
+          return c.json(payload(barcode, located));
         },
       )
 
@@ -139,12 +189,10 @@ export function lookupRoutes({
           const workspaceId = c.get("workspace").id;
           const edition = await findEdition(workspaceId, c.req.param("editionId"));
           if (!edition) return c.json(notFound, 404);
-          if (!edition.barcode || !isIsbn(edition.barcode))
+          const type = edition.type;
+          const barcode = edition.barcode;
+          if (!barcode || !(type === "music" || (type === "book" && isIsbn(barcode))))
             return c.json({ error: "no_barcode" as const }, 400);
-
-          const result = await ask(workspaceId, edition.barcode);
-          const snapshot = toSnapshot(result, new Date());
-          if (!snapshot) return c.json({ status: "no_data" as const, outcomes: result.outcomes });
 
           const [stored] = await db
             .select()
@@ -154,7 +202,29 @@ export function lookupRoutes({
             .select({ hash: editionCovers.hash })
             .from(editionCovers)
             .where(eq(editionCovers.editionId, edition.id));
-          const old = stored && stored.barcode === edition.barcode ? stored : null;
+          const old = stored && stored.barcode === barcode ? stored : null;
+
+          // The release IDs (picked now, else remembered in the snapshot) before the barcode.
+          const body = refreshInput.safeParse(await c.req.json().catch(() => ({})));
+          const ids: ReleaseIds = body.success
+            ? (body.data.releaseIds ?? (old?.releaseIds as ReleaseIds | undefined) ?? {})
+            : {};
+          const located: Located =
+            type === "music" && Object.keys(ids).length > 0
+              ? await locateById(workspaceId, barcode, ids)
+              : await locate(workspaceId, barcode, type as SourcedType);
+          if (located.kind === "ambiguous")
+            return c.json({
+              status: "ambiguous" as const,
+              candidates: located.candidates,
+              total: located.total,
+              outcomes: located.outcomes,
+            });
+          if (located.kind === "none")
+            return c.json({ status: "no_data" as const, outcomes: located.outcomes });
+          const result = located.result;
+          const snapshot = toSnapshot(result, new Date());
+          if (!snapshot) return c.json({ status: "no_data" as const, outcomes: result.outcomes });
 
           const differences = compareWithSource(
             valuesOfEdition(edition),
@@ -212,7 +282,7 @@ export function lookupRoutes({
             barcode: edition.barcode,
             note: edition.note,
             sortTitle: edition.sortTitle,
-            details: { ...edition.details, ...(type === "book" ? { pages: next.pages } : {}) },
+            details: { ...edition.details, ...detailsOfValues(type, next) },
           });
           if (!parsed.success) return c.json({ error: "invalid_request" as const }, 400);
 
@@ -249,6 +319,7 @@ export function lookupRoutes({
               values: snapshot.values as unknown as Record<string, unknown>,
               raw: snapshot.raw as Record<string, string>,
               coverSourceHash: snapshot.coverSourceHash,
+              releaseIds: snapshot.releaseIds,
               coverStoredHash: processed ? processed.hash : (old?.coverStoredHash ?? null),
             };
             await tx

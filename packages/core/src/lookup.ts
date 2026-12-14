@@ -4,11 +4,35 @@
  * `apps/server` fetch and parse, this decides.
  */
 import { z } from "zod";
-import { type Creator, type CreatorRole, creatorSchema, FORMATS } from "./catalog.ts";
+import {
+  type Creator,
+  type CreatorRole,
+  creatorSchema,
+  FORMATS,
+  fold,
+  type MediaType,
+} from "./catalog.ts";
 
 /** The sources of book data, in the fixed order the settings show them. */
 export const BOOK_SOURCES = ["dnb", "open-library", "google-books"] as const;
-export type SourceId = (typeof BOOK_SOURCES)[number];
+/** The sources of record data (HAM-5). */
+export const MUSIC_SOURCES = ["musicbrainz"] as const;
+/** Every source, in the order the settings show them. */
+export const SOURCE_IDS = [...BOOK_SOURCES, ...MUSIC_SOURCES] as const;
+export type SourceId = (typeof SOURCE_IDS)[number];
+
+/** The media type each source's data is about; a lookup of that type asks exactly these. */
+export const SOURCES_OF_TYPE = {
+  book: BOOK_SOURCES,
+  music: MUSIC_SOURCES,
+} as const satisfies Partial<Record<MediaType, readonly SourceId[]>>;
+/** The types that have sources, in the order the capture screen offers them. */
+export type SourcedType = keyof typeof SOURCES_OF_TYPE;
+export const SOURCED_TYPES = Object.keys(SOURCES_OF_TYPE) as SourcedType[];
+
+/** The IDs a source knows a release by (MusicBrainz MBID, …), by source. */
+export type ReleaseIds = Partial<Record<SourceId, string>>;
+export const releaseIdsSchema = z.partialRecord(z.enum(SOURCE_IDS), z.string().min(1).max(100));
 
 /** The fields a source can fill, normalised. `null`/empty means the source doesn't know. */
 export interface SourceValues {
@@ -20,8 +44,12 @@ export interface SourceValues {
   /** ISO 639-1 where one exists, else ISO 639-3. */
   language: string | null;
   pages: number | null;
-  /** A format of the book type, only when unambiguous. */
+  /** A format of the edition's type, only when unambiguous. */
   format: string | null;
+  /** Records: the catalogue number, the country of the pressing and the number of discs. */
+  catalogueNumber: string | null;
+  country: string | null;
+  discs: number | null;
 }
 
 /** `SourceValues` as it travels between the lookup, the form and the snapshot. */
@@ -37,6 +65,9 @@ export const sourceValuesSchema = z.object({
     .nullable(),
   pages: z.number().int().min(1).max(100_000).nullable(),
   format: z.string().max(20).nullable(),
+  catalogueNumber: z.string().max(200).nullable().optional(),
+  country: z.string().max(200).nullable().optional(),
+  discs: z.number().int().min(1).max(1000).nullable().optional(),
 });
 
 export const VALUE_FIELDS = [
@@ -48,6 +79,9 @@ export const VALUE_FIELDS = [
   "language",
   "pages",
   "format",
+  "catalogueNumber",
+  "country",
+  "discs",
 ] as const satisfies readonly (keyof SourceValues)[];
 export type ValueField = (typeof VALUE_FIELDS)[number];
 
@@ -60,6 +94,9 @@ export const emptyValues = (): SourceValues => ({
   language: null,
   pages: null,
   format: null,
+  catalogueNumber: null,
+  country: null,
+  discs: null,
 });
 
 const isEmpty = (value: SourceValues[ValueField]) =>
@@ -192,7 +229,10 @@ export function creatorRole(raw: string | null | undefined): CreatorRole {
  * and DNB last (its records are cataloguing data, best where the book is German).
  */
 export function sourcePriority(german: boolean): SourceId[] {
-  return german ? ["dnb", "open-library", "google-books"] : ["open-library", "google-books", "dnb"];
+  const books: SourceId[] = german
+    ? ["dnb", "open-library", "google-books"]
+    : ["open-library", "google-books", "dnb"];
+  return [...books, ...MUSIC_SOURCES];
 }
 
 /** Per field, the first non-empty value of the sources in priority order. */
@@ -229,7 +269,7 @@ export function valuesOfEdition(edition: {
   format: string | null;
   details: Record<string, unknown>;
 }): SourceValues {
-  const pages = edition.details.pages;
+  const { pages, catalogueNumber, country, discs } = edition.details;
   return {
     title: edition.title,
     subtitle: edition.subtitle,
@@ -239,7 +279,22 @@ export function valuesOfEdition(edition: {
     language: edition.language,
     pages: typeof pages === "number" ? pages : null,
     format: edition.format,
+    catalogueNumber: typeof catalogueNumber === "string" ? catalogueNumber : null,
+    country: typeof country === "string" ? country : null,
+    discs: typeof discs === "number" ? discs : null,
   };
+}
+
+/** The type-specific `details` of an edition of `type`, from source values. */
+export function detailsOfValues(type: MediaType, values: SourceValues): Record<string, unknown> {
+  if (type === "book") return { pages: values.pages };
+  if (type === "music")
+    return {
+      catalogueNumber: values.catalogueNumber,
+      country: values.country,
+      discs: values.discs,
+    };
+  return {};
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -302,4 +357,63 @@ export function compareCover(
     snapshot !== null && currentHash === snapshot.stored && sourceHash === snapshot.source;
   if (unchanged) return { offered: false, corrected: false, selected: false };
   return { offered: true, corrected, selected: !corrected };
+}
+
+// --- Records ---------------------------------------------------------------------------------------
+
+/**
+ * The format of a record from the formats of its media ("12\" Vinyl", "CD") and the release
+ * group's type: singles and EPs are `single` whatever they are pressed on, else LP, CD or
+ * cassette when all media agree, otherwise `other`.
+ */
+export function musicFormat(
+  mediaFormats: readonly (string | null | undefined)[],
+  primaryType?: string | null,
+): string {
+  if (primaryType && /^(single|ep)$/i.test(primaryType)) return "single";
+  const kinds = new Set(
+    mediaFormats.map((raw) => {
+      const text = raw?.toLowerCase() ?? "";
+      if (/vinyl|flexi|shellac/.test(text)) return "lp";
+      if (/cassette/.test(text)) return "cassette";
+      if (/\bcd\b|cd-r|hdcd|enhanced cd/.test(text) && !/sacd|vcd/.test(text)) return "cd";
+      return "other";
+    }),
+  );
+  const [only] = kinds;
+  return kinds.size === 1 && only ? only : "other";
+}
+
+/** What decides whether two releases are the same for us: every field a record fills but title. */
+const candidateKey = (values: SourceValues) =>
+  JSON.stringify(
+    [
+      values.publisher,
+      values.catalogueNumber,
+      values.country,
+      values.year,
+      values.format,
+      values.discs,
+    ].map((v) => (typeof v === "string" ? fold(v) : (v ?? null))),
+  );
+
+/** A release a lookup found, from one or more sources. */
+export interface Candidate {
+  ids: ReleaseIds;
+  values: SourceValues;
+}
+
+/**
+ * Candidates that are equal in every field we would fill (label, catalogue number, country, year,
+ * format, discs) become one: the first stays, the others' IDs are added where it has none.
+ */
+export function mergeEqualCandidates<T extends Candidate>(candidates: readonly T[]): T[] {
+  const byKey = new Map<string, T>();
+  for (const candidate of candidates) {
+    const key = candidateKey(candidate.values);
+    const first = byKey.get(key);
+    if (!first) byKey.set(key, { ...candidate, ids: { ...candidate.ids } });
+    else first.ids = { ...candidate.ids, ...first.ids };
+  }
+  return [...byKey.values()];
 }

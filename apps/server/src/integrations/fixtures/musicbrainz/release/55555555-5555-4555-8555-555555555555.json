@@ -1,0 +1,33 @@
+{
+  "id": "55555555-5555-4555-8555-555555555555",
+  "title": "Nevermind",
+  "date": "1991",
+  "country": "DE",
+  "artist-credit": [
+    {
+      "name": "Nirvana",
+      "artist": {
+        "name": "Nirvana"
+      }
+    }
+  ],
+  "label-info": [
+    {
+      "catalog-number": "DGCD-24425",
+      "label": {
+        "name": "DGC"
+      }
+    }
+  ],
+  "media": [
+    {
+      "format": "CD"
+    }
+  ],
+  "release-group": {
+    "primary-type": "Album"
+  },
+  "cover-art-archive": {
+    "front": true
+  }
+}

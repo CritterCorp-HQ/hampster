@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../i18n/format.ts";
+import { CandidateList, type CandidateView } from "../catalog/candidate-list.tsx";
 import { Cover } from "../catalog/cover.tsx";
 import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import { queueQuery, type ScanItem, useCaptureMutations } from "./capture-api.ts";
@@ -20,7 +21,11 @@ export function QueuePage() {
 
   if (workspace?.role === "viewer") return null;
   const items = queue.data?.items ?? [];
-  const failed = actions.discard.isError || actions.retry.isError || actions.anotherCopy.isError;
+  const failed =
+    actions.discard.isError ||
+    actions.retry.isError ||
+    actions.anotherCopy.isError ||
+    actions.pick.isError;
   return (
     <Stack gap="lg" maw={760}>
       <Title order={2}>{t("queue.title")}</Title>
@@ -112,8 +117,21 @@ function QueueEntry({
             )}
           </Stack>
         </Group>
+        {item.status === "ambiguous" && item.candidates && (
+          <CandidateList
+            candidates={item.candidates.items as unknown as CandidateView[]}
+            total={item.candidates.total}
+            pickLabel={t("queue.pick")}
+            pending={
+              actions.pick.isPending && actions.pick.variables?.scanId === item.id
+                ? actions.pick.variables.index
+                : null
+            }
+            onPick={(index) => actions.pick.mutate({ scanId: item.id, index })}
+          />
+        )}
         <Group gap="xs">
-          {item.status === "no_data" && addByHand}
+          {(item.status === "no_data" || item.status === "ambiguous") && addByHand}
           {item.status === "exists" && (
             <>
               <Button

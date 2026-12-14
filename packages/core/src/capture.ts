@@ -2,13 +2,15 @@
  * Capture through stored scans (HAM-3, ADR 0106): the states of a scan and the copy defaults that
  * apply to everything a capture session adds.
  */
-import type { z } from "zod";
+import { z } from "zod";
 import { copyInputSchema } from "./catalog.ts";
+import { SOURCED_TYPES } from "./lookup.ts";
 
 /**
  * - `waiting`, `processing`: not decided yet (the background worker is on it).
  * - `added`: edition and copy exist.
- * - `no_data`, `exists`, `unreachable`: in the queue "Zu klären", each with its own actions.
+ * - `no_data`, `exists`, `unreachable`, `ambiguous`: in the queue "Zu klären", each with its own
+ *   actions (`ambiguous`: several releases fit, a person picks one, HAM-5).
  * - `resolved`: a queue entry that was dealt with (added by hand, another copy, …).
  * - `discarded`, `undone`: dropped from the queue / taken back from the list of last scans.
  */
@@ -19,6 +21,7 @@ export const SCAN_STATUSES = [
   "no_data",
   "exists",
   "unreachable",
+  "ambiguous",
   "resolved",
   "discarded",
   "undone",
@@ -30,6 +33,7 @@ export const QUEUE_STATUSES = [
   "no_data",
   "exists",
   "unreachable",
+  "ambiguous",
 ] as const satisfies readonly ScanStatus[];
 export type QueueStatus = (typeof QUEUE_STATUSES)[number];
 
@@ -45,3 +49,14 @@ export const isQueueStatus = (status: string): status is QueueStatus =>
 /** "Für alle Exemplare": condition and purchase date, nothing else (no price, no location). */
 export const copyDefaultsSchema = copyInputSchema.pick({ condition: true, acquiredOn: true });
 export type CopyDefaults = z.output<typeof copyDefaultsSchema>;
+
+/**
+ * The type choice of the capture screen (ADR 0107): `auto` routes by the code (an ISBN to the
+ * book sources, any other EAN to the others), a fixed type asks only that type's sources.
+ */
+export const SCAN_TYPES = ["auto", ...SOURCED_TYPES] as const;
+export const scanTypeSchema = z.enum(SCAN_TYPES);
+export type ScanType = z.infer<typeof scanTypeSchema>;
+
+/** Candidates an `ambiguous` scan lists at most; more are found through the search. */
+export const MAX_SCAN_CANDIDATES = 10;

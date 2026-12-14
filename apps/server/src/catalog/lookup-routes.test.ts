@@ -200,10 +200,10 @@ describe("ISBN lookup", () => {
     expect(requested).toEqual([]);
   });
 
-  it("opens with only the barcode for a non-ISBN EAN, and refuses a wrong check digit", async () => {
+  it("opens with only the barcode for an EAN no record source knows, and refuses a wrong check digit", async () => {
     const { body } = await lookup(world.editor, "4006381333931");
-    expect(body).toMatchObject({ status: "not_found", outcomes: [] });
-    expect(requested).toEqual([]);
+    expect(body).toMatchObject({ status: "not_found", unsupported: false });
+    expect(requested).toEqual(["musicbrainz.org"]);
     expect((await lookup(world.editor, "9783608939812")).res.status).toBe(400);
   });
 
@@ -460,6 +460,7 @@ describe("source settings", () => {
       ["dnb", true],
       ["open-library", true],
       ["google-books", true],
+      ["musicbrainz", true],
     ]);
     await world.owner.put(`/workspaces/${world.home}/data-sources/google-books`, {
       enabled: false,

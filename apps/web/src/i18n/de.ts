@@ -389,6 +389,13 @@ export const de = {
     toQueue: "Zu klären",
     allSourcesDisabled: "Alle Datenquellen sind abgeschaltet.",
     toSettings: "Zu den Einstellungen",
+    type: {
+      label: "Medientyp",
+      hint: "Automatisch: ISBN zu den Büchern, jeder andere Code zu den Tonträgern.",
+      auto: "Automatisch",
+      book: "Buch",
+      music: "Musik",
+    },
     status: {
       waiting: "Wartet",
       processing: "Wird gesucht …",
@@ -396,6 +403,7 @@ export const de = {
       no_data: "Keine Daten",
       exists: "Schon vorhanden",
       unreachable: "Quellen nicht erreichbar",
+      ambiguous: "Mehrere Treffer",
       resolved: "Erledigt",
       discarded: "Verworfen",
       undone: "Rückgängig gemacht",
@@ -414,13 +422,26 @@ export const de = {
       no_data: "Dazu wurde nichts gefunden. Trag das Medium von Hand ein.",
       exists: "„{{title}}“ ist schon in der Sammlung. Es wurde kein zweites Exemplar angelegt.",
       unreachable: "Keine Datenquelle hat geantwortet. Vielleicht klappt es später.",
+      ambiguous:
+        "Dazu passen mehrere Veröffentlichungen. Such die richtige aus – Hampster rät nicht.",
     },
     capture: "Erfassen",
     withoutData: "Ohne Daten erfassen",
     anotherCopy: "Noch ein Exemplar",
     toEdition: "Zur Ausgabe",
     retry: "Erneut versuchen",
+    pick: "Das ist es",
+    pickFailed:
+      "Das hat nicht geklappt. Die Quelle antwortet gerade nicht oder jemand war schneller.",
     discard: "Verwerfen",
+  },
+  candidates: {
+    discs_one: "{{count}} Tonträger",
+    discs_other: "{{count}} Tonträger",
+    more_one: "Eine weitere Veröffentlichung – nutze die Suche.",
+    more_other: "{{count}} weitere Veröffentlichungen – nutze die Suche.",
+    pick: "Das ist es",
+    title: "Mehrere Treffer – welche Veröffentlichung ist es?",
   },
   mediaTypes: {
     book: "Buch",
@@ -554,6 +575,7 @@ export const de = {
     dnb: "DNB",
     "open-library": "Open Library",
     "google-books": "Google Books",
+    musicbrainz: "MusicBrainz",
   },
   attribution: "Daten von {{sources}} · abgerufen am {{date}}",
   refresh: {
@@ -562,6 +584,7 @@ export const de = {
     checking: "Frage die Datenquellen …",
     current: "Alles aktuell.",
     noData: "Keine Datenquelle hat geantwortet. Versuche es später noch einmal.",
+    ambiguous: "Es gibt mehrere passende Veröffentlichungen. Wähle die richtige:",
     intro:
       "Angehakte Angaben werden übernommen. Was du selbst geändert hast, bleibt ohne Haken stehen.",
     field: "Angabe",
@@ -576,7 +599,7 @@ export const de = {
   },
   dataSources: {
     title: "Datenquellen",
-    hint: "Woher Hampster die Daten zu Büchern holt. Die Reihenfolge ist fest; ausgeschaltete Quellen werden nicht gefragt.",
+    hint: "Woher Hampster die Daten zu Büchern und Tonträgern holt. Die Reihenfolge ist fest; ausgeschaltete Quellen werden nicht gefragt.",
     never: "noch nicht benutzt",
     lastSuccess: "Zuletzt erfolgreich: {{date}}",
     lastError: "Letzter Fehler: {{message}} ({{date}})",

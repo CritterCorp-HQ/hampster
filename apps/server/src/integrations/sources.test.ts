@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { isAllowedCoverUrl } from "./covers.ts";
 import { bindingOf, parseDnb } from "./dnb.ts";
 import { parseGoogleBooks } from "./google-books.ts";
+import { barcodeQuery, parseRelease, parseSearch } from "./musicbrainz.ts";
 import { parseOpenLibrary } from "./open-library.ts";
 import { SourceError } from "./types.ts";
 
@@ -89,5 +90,58 @@ describe("cover hosts", () => {
     expect(isAllowedCoverUrl("https://127.0.0.1/x.jpg", hosts)).toBe(false);
     expect(isAllowedCoverUrl("https://covers.openlibrary.org:8443/x", hosts)).toBe(false);
     expect(isAllowedCoverUrl("not a url", hosts)).toBe(false);
+  });
+});
+
+describe("MusicBrainz", () => {
+  it("reads the releases of a search", () => {
+    const [release] = parseSearch(fixture("musicbrainz/6025479247712.json"));
+    expect(release?.ids).toEqual({ musicbrainz: "11111111-1111-4111-8111-111111111111" });
+    expect(release?.values).toMatchObject({
+      title: "Abbey Road",
+      creators: [{ name: "The Beatles", role: "artist" }],
+      publisher: "Apple Records",
+      catalogueNumber: "PCS 7088",
+      year: 1969,
+      country: "GB",
+      format: "lp",
+      discs: 1,
+    });
+    expect(release?.coverUrls).toEqual([
+      "https://coverartarchive.org/release/11111111-1111-4111-8111-111111111111/front-500",
+    ]);
+  });
+
+  it("knows nothing for an unknown barcode and rejects garbage", () => {
+    expect(parseSearch(fixture("musicbrainz/not-found.json"))).toEqual([]);
+    expect(() => parseSearch("<html>")).toThrow(SourceError);
+  });
+
+  it("leaves out what MusicBrainz marks as missing", () => {
+    const release = parseRelease(
+      {
+        id: "x",
+        title: "Untitled",
+        date: "1991-05",
+        country: "XW",
+        "label-info": [{ "catalog-number": "[none]", label: null }],
+        "cover-art-archive": { front: false },
+      },
+      "{}",
+    );
+    expect(release?.values).toMatchObject({
+      catalogueNumber: null,
+      publisher: null,
+      year: 1991,
+      country: "Worldwide",
+      format: null,
+      discs: null,
+    });
+    expect(release?.coverUrls).toEqual([]);
+  });
+
+  it("also searches the UPC-A form of an EAN with a leading zero", () => {
+    expect(barcodeQuery("0946382416216")).toBe("barcode:(0946382416216 OR 946382416216)");
+    expect(barcodeQuery("6025479247712")).toBe("barcode:6025479247712");
   });
 });

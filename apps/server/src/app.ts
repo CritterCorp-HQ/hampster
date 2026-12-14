@@ -197,7 +197,7 @@ export function createApi({
       // workspaces/routes.ts for the access checks.
       .route("/workspaces", catalogRoutes({ db, mw }))
       .route("/workspaces", lookupRoutes({ db, mw, lookup }))
-      .route("/workspaces", captureRoutes({ db, mw, worker: scanWorker }))
+      .route("/workspaces", captureRoutes({ db, mw, worker: scanWorker, lookup }))
   );
 }
 

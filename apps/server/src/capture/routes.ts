@@ -4,15 +4,23 @@
  *
  * Roles: editors and owners only; viewers have neither capture nor queue.
  */
-import { BOOK_SOURCES, copyDefaultsSchema, normalizeBarcode, QUEUE_STATUSES } from "@hampster/core";
+import {
+  copyDefaultsSchema,
+  normalizeBarcode,
+  QUEUE_STATUSES,
+  SOURCE_IDS,
+  scanTypeSchema,
+} from "@hampster/core";
 import { and, count, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
+import type { LookupService, ScanCandidate } from "../catalog/lookup-service.ts";
 import type { Database } from "../db/client.ts";
 import { copies, dataSources, editionCovers, editions, scans, users } from "../db/schema.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody } from "../lib/validate.ts";
+import { addEditionFromResult } from "./add-edition.ts";
 import type { ScanWorker } from "./worker.ts";
 
 /** "Last scans" are the person's own of this many hours; after a longer pause the list is empty. */
@@ -20,7 +28,12 @@ export const RECENT_HOURS = 4;
 const RECENT_LIMIT = 100;
 const QUEUE_LIMIT = 500;
 
-const scanInput = copyDefaultsSchema.extend({ code: z.string().max(40) });
+const scanInput = copyDefaultsSchema.extend({
+  code: z.string().max(40),
+  /** The type choice of the capture screen (ADR 0107). */
+  type: scanTypeSchema.default("auto"),
+});
+const pickInput = z.object({ index: z.number().int().min(0) });
 const resolveInput = z.object({ editionId: z.string().refine(isUuid) });
 
 const notFound = { error: "not_found" as const };
@@ -36,6 +49,8 @@ const scanColumns = {
   title: sql<string | null>`coalesce(${editions.title}, ${scans.title})`,
   cover: editionCovers.hash,
   detail: scans.detail,
+  mediaType: scans.mediaType,
+  candidates: scans.candidates,
   createdAt: scans.createdAt,
   createdBy: scans.createdBy,
   createdByName: users.name,
@@ -45,10 +60,12 @@ export function captureRoutes({
   db,
   mw: { requireSession, requireWorkspaceRole },
   worker,
+  lookup,
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
   worker: ScanWorker;
+  lookup: LookupService;
 }) {
   const selectScans = () =>
     db
@@ -91,7 +108,7 @@ export function captureRoutes({
         requireWorkspaceRole("editor"),
         jsonBody(scanInput),
         async (c) => {
-          const { code, condition, acquiredOn } = c.req.valid("json");
+          const { code, condition, acquiredOn, type } = c.req.valid("json");
           const barcode = normalizeBarcode(code);
           if (barcode === null) return c.json({ error: "invalid_barcode" as const }, 400);
           const [created] = await db
@@ -102,6 +119,7 @@ export function captureRoutes({
               code: barcode,
               condition,
               acquiredOn,
+              mediaType: type,
             })
             .returning({ id: scans.id });
           if (!created) throw new Error("scan insert returned no row");
@@ -129,7 +147,7 @@ export function captureRoutes({
           .from(dataSources)
           .where(eq(dataSources.workspaceId, c.get("workspace").id));
         const allSourcesDisabled =
-          switches.filter((row) => !row.enabled).length === BOOK_SOURCES.length;
+          switches.filter((row) => !row.enabled).length === SOURCE_IDS.length;
         return c.json({ items, allSourcesDisabled });
       })
 
@@ -250,6 +268,52 @@ export function captureRoutes({
         if (!result) return c.json(wrongState, 409);
         return c.json(result);
       })
+
+      // "Das ist es": the person picked one of the releases an `ambiguous` scan lists.
+      .post(
+        "/:workspaceId/scans/:scanId/pick",
+        requireWorkspaceRole("editor"),
+        jsonBody(pickInput),
+        async (c) => {
+          const scan = await findScan(c.get("workspace").id, c.req.param("scanId"));
+          if (!scan) return c.json(notFound, 404);
+          if (scan.status !== "ambiguous") return c.json(wrongState, 409);
+          const picked = (scan.candidates?.items as ScanCandidate[] | undefined)?.[
+            c.req.valid("json").index
+          ];
+          if (!picked) return c.json(notFound, 404);
+
+          const located = await lookup.locateById(scan.workspaceId, scan.code, picked.ids);
+          if (located.kind !== "found") return c.json({ error: "unreachable" as const }, 503);
+          const added = await addEditionFromResult({
+            db,
+            lookup,
+            scan,
+            type: located.type,
+            result: located.result,
+          });
+          if (added.status === "no_data") return c.json({ error: "unreachable" as const }, 503);
+          const done =
+            added.status === "added"
+              ? {
+                  status: "added" as const,
+                  editionId: added.editionId,
+                  copyId: added.copyId,
+                  createdEdition: true,
+                }
+              : { status: "exists" as const, editionId: added.editionId, createdEdition: false };
+          if (
+            !(await transition(scan.id, ["ambiguous"], {
+              ...done,
+              title: added.title,
+              candidates: null,
+              finishedAt: done.status === "added" ? new Date() : null,
+            }))
+          )
+            return c.json(wrongState, 409);
+          return c.json({ editionId: added.editionId, status: done.status });
+        },
+      )
 
       // The entry was dealt with by adding the medium by hand ("Medium hinzufügen" from the queue).
       .post(

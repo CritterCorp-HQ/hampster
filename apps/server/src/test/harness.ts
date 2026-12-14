@@ -12,6 +12,7 @@ import { type AuthOptions, createAuth } from "../auth/auth.ts";
 import { createScanWorker } from "../capture/worker.ts";
 import { type Database, drizzleOptions } from "../db/client.ts";
 import { migrationsFolder } from "../db/migrate.ts";
+import { throttles } from "../integrations/throttle.ts";
 import { trustedProxies } from "../lib/client-ip.ts";
 import type { CsrfLog } from "../lib/csrf.ts";
 import { SecretBox } from "../lib/secret-box.ts";
@@ -152,6 +153,8 @@ export function createTestApp(
     passwordHasher: fastPasswordHasher,
   });
   const secrets = new SecretBox("test-secret-test-secret-test-secret-00");
+  // The request rate of the real sources is tested on its own (throttle.test.ts).
+  throttles.musicbrainz.setInterval(0);
   const scanWorker = createScanWorker({ db, fetch });
   const app = createApp({
     db,

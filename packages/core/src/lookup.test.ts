@@ -7,7 +7,9 @@ import {
   creatorRole,
   emptyValues,
   languageCode,
+  mergeEqualCandidates,
   mergeSources,
+  musicFormat,
   naturalName,
   type SourceValues,
 } from "./lookup.ts";
@@ -153,5 +155,31 @@ describe("corrections", () => {
       selected: false,
     });
     expect(compareCover("x", null, snap).offered).toBe(false);
+  });
+});
+
+describe("records", () => {
+  it("derives the format from the media and the release group", () => {
+    expect(musicFormat(['12" Vinyl'], "Album")).toBe("lp");
+    expect(musicFormat(["CD", "CD"], "Album")).toBe("cd");
+    expect(musicFormat(["Cassette"], null)).toBe("cassette");
+    expect(musicFormat(['7" Vinyl'], "Single")).toBe("single");
+    expect(musicFormat(["CD"], "EP")).toBe("single");
+    expect(musicFormat(["CD", "Vinyl"], "Album")).toBe("other");
+    expect(musicFormat(["SACD"], "Album")).toBe("other");
+  });
+
+  it("merges candidates that are equal in every field we fill", () => {
+    const a = {
+      ids: { musicbrainz: "a" },
+      values: values({ publisher: "Parlophone", catalogueNumber: "PCS 7088", year: 1969 }),
+    };
+    const b = {
+      ids: { musicbrainz: "b" },
+      values: values({ publisher: "parlophone", catalogueNumber: "PCS 7088", year: 1969 }),
+    };
+    const c = { ids: { musicbrainz: "c" }, values: values({ publisher: "Apple", year: 1969 }) };
+    const merged = mergeEqualCandidates([a, b, c]);
+    expect(merged.map((m) => m.ids.musicbrainz)).toEqual(["a", "c"]);
   });
 });

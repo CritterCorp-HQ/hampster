@@ -1,0 +1,73 @@
+{
+  "created": "2026-01-01T00:00:00Z",
+  "count": 2,
+  "offset": 0,
+  "releases": [
+    {
+      "id": "22222222-2222-4222-8222-222222222222",
+      "title": "Kind of Blue",
+      "date": "1997-08-19",
+      "country": "US",
+      "artist-credit": [
+        {
+          "name": "Miles Davis",
+          "artist": {
+            "name": "Miles Davis"
+          }
+        }
+      ],
+      "label-info": [
+        {
+          "catalog-number": "CK 64935",
+          "label": {
+            "name": "Columbia"
+          }
+        }
+      ],
+      "media": [
+        {
+          "format": "CD"
+        }
+      ],
+      "release-group": {
+        "primary-type": "Album"
+      },
+      "cover-art-archive": {
+        "front": true
+      }
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333333",
+      "title": "Kind of Blue",
+      "date": "1959-08-17",
+      "country": "US",
+      "artist-credit": [
+        {
+          "name": "Miles Davis",
+          "artist": {
+            "name": "Miles Davis"
+          }
+        }
+      ],
+      "label-info": [
+        {
+          "catalog-number": "CL 1355",
+          "label": {
+            "name": "Columbia"
+          }
+        }
+      ],
+      "media": [
+        {
+          "format": "12\" Vinyl"
+        }
+      ],
+      "release-group": {
+        "primary-type": "Album"
+      },
+      "cover-art-archive": {
+        "front": true
+      }
+    }
+  ]
+}

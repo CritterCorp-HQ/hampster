@@ -1,0 +1,33 @@
+{
+  "id": "11111111-1111-4111-8111-111111111111",
+  "title": "Abbey Road",
+  "date": "1969-09-26",
+  "country": "GB",
+  "artist-credit": [
+    {
+      "name": "The Beatles",
+      "artist": {
+        "name": "The Beatles"
+      }
+    }
+  ],
+  "label-info": [
+    {
+      "catalog-number": "PCS 7088",
+      "label": {
+        "name": "Apple Records"
+      }
+    }
+  ],
+  "media": [
+    {
+      "format": "12\" Vinyl"
+    }
+  ],
+  "release-group": {
+    "primary-type": "Album"
+  },
+  "cover-art-archive": {
+    "front": true
+  }
+}

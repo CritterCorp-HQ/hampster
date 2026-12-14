@@ -96,7 +96,7 @@ export function emptyEdition(type: MediaType): EditionDraft {
   };
 }
 
-/** A book draft filled from a lookup's merged values. */
+/** A draft filled from a lookup's merged values. */
 export function draftFromLookup(
   values: {
     title: string | null;
@@ -107,10 +107,14 @@ export function draftFromLookup(
     language: string | null;
     pages: number | null;
     format: string | null;
+    catalogueNumber?: string | null | undefined;
+    country?: string | null | undefined;
+    discs?: number | null | undefined;
   },
   barcode: string,
+  type: MediaType = "book",
 ): EditionDraft {
-  const draft = emptyEdition("book");
+  const draft = emptyEdition(type);
   return {
     ...draft,
     title: values.title ?? "",
@@ -124,7 +128,18 @@ export function draftFromLookup(
     language: values.language,
     format: values.format,
     barcode,
-    details: values.pages === null ? {} : { pages: String(values.pages) },
+    details: Object.fromEntries(
+      (type === "music"
+        ? [
+            ["catalogueNumber", values.catalogueNumber],
+            ["country", values.country],
+            ["discs", values.discs],
+          ]
+        : [["pages", values.pages]]
+      )
+        .filter(([, value]) => value !== null && value !== undefined)
+        .map(([key, value]) => [key, String(value)]),
+    ),
   };
 }
 
