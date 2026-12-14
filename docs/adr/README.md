@@ -44,3 +44,4 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 | [0103](0103-editions-and-copies.md)                  | Editions and copies; common columns plus JSONB per media type                   | Accepted |
 | [0104](0104-covers-in-postgresql.md)                 | Covers stored in PostgreSQL, processed with sharp                               | Accepted |
 | [0105](0105-source-snapshot-and-corrected-fields.md) | Source snapshot and corrected fields                                            | Accepted |
+| [0106](0106-capture-through-stored-scans.md)         | Capture through stored scans, processed by a background worker                  | Accepted |

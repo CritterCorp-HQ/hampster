@@ -1,0 +1,68 @@
+/**
+ * Recorded responses of the book sources (integrations/fixtures) as a fake `fetch`: an ISBN
+ * without a fixture is "not found"; `behaviour` makes a source fail for every request.
+ */
+import { readFileSync } from "node:fs";
+import sharp from "sharp";
+
+type SourceName = "dnb" | "open-library" | "google-books";
+
+const fixture = (path: string) => {
+  try {
+    return readFileSync(new URL(`../integrations/fixtures/${path}`, import.meta.url), "utf8");
+  } catch {
+    return undefined;
+  }
+};
+
+export async function createFakeSources() {
+  const cover = await sharp({
+    create: { width: 300, height: 450, channels: 3, background: "#a33" },
+  })
+    .png()
+    .toBuffer();
+  const state = {
+    /** `"429"` / `"timeout"`: that source fails. */
+    behaviour: {} as Partial<Record<SourceName, "429" | "timeout">>,
+    requests: [] as string[],
+  };
+
+  function serve(source: SourceName, isbn: string, ext: string, notFound: string): Response {
+    const mode = state.behaviour[source];
+    if (mode === "429") return new Response("{}", { status: 429 });
+    if (mode === "timeout") throw new DOMException("The operation timed out", "TimeoutError");
+    const dir = source;
+    return new Response(fixture(`${dir}/${isbn}.${ext}`) ?? fixture(`${dir}/${notFound}`));
+  }
+
+  const fetch: typeof globalThis.fetch = async (input) => {
+    const u = new URL(String(input instanceof Request ? input.url : input));
+    state.requests.push(u.host);
+    if (u.host === "services.dnb.de")
+      return serve(
+        "dnb",
+        u.searchParams.get("query")?.replace("num=", "") ?? "",
+        "xml",
+        "not-found.xml",
+      );
+    if (u.host === "openlibrary.org")
+      return serve(
+        "open-library",
+        u.searchParams.get("bibkeys")?.replace("ISBN:", "") ?? "",
+        "json",
+        "not-found.json",
+      );
+    if (u.host === "www.googleapis.com")
+      return serve(
+        "google-books",
+        u.searchParams.get("q")?.replace("isbn:", "") ?? "",
+        "json",
+        "not-found.json",
+      );
+    if (u.host === "covers.openlibrary.org")
+      return new Response(new Uint8Array(cover), { headers: { "content-type": "image/png" } });
+    return new Response("", { status: 404 });
+  };
+
+  return { fetch, state };
+}

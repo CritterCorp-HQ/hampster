@@ -3,6 +3,7 @@ import { serve } from "@hono/node-server";
 import pino from "pino";
 import { createApp } from "./app.ts";
 import { createAuth } from "./auth/auth.ts";
+import { createScanWorker } from "./capture/worker.ts";
 import { loadConfig } from "./config.ts";
 import { createDatabase } from "./db/client.ts";
 import { runMigrations } from "./db/migrate.ts";
@@ -36,6 +37,11 @@ const auth = createAuth({
     : undefined,
 });
 const secrets = new SecretBox(config.APP_SECRET);
+const scanWorker = createScanWorker({
+  db,
+  fetch: globalThis.fetch,
+  log: (message, error) => log.error({ error }, message),
+});
 const app = createApp({
   db,
   auth,
@@ -45,9 +51,11 @@ const app = createApp({
   updater,
   secrets,
   fetch: globalThis.fetch,
+  scanWorker,
   proxies: trustedProxies(config.TRUSTED_PROXIES),
   log,
 });
+await scanWorker.start();
 const server = serve({ fetch: app.fetch, port: config.PORT }, ({ port }) => {
   log.info({ port, url: config.APP_URL, version: config.APP_VERSION }, "Hampster is listening");
 });
@@ -55,6 +63,7 @@ const server = serve({ fetch: app.fetch, port: config.PORT }, ({ port }) => {
 async function shutdown(signal: string) {
   log.info({ signal }, "shutting down");
   server.close();
+  await scanWorker.stop();
   await close();
   process.exit(0);
 }

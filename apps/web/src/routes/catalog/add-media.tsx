@@ -15,10 +15,11 @@ import {
 import { notifications } from "@mantine/notifications";
 import { IconAlertTriangle, IconArrowLeft } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { type FormEvent, useState } from "react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../i18n/format.ts";
+import { scanQuery, useCaptureMutations } from "../capture/capture-api.ts";
 import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import {
   ApiError,
@@ -64,6 +65,11 @@ export function AddMediaPage() {
   const settings = useQuery(settingsQuery(workspaceId));
   const currency = settings.data?.currency ?? "EUR";
   const { createEdition, addCopy } = useCatalogMutations(workspaceId);
+  // Coming from the queue "Zu klären": barcode and copy defaults of the scan, and the entry to
+  // resolve once the medium is saved (HAM-3).
+  const { scan: scanId } = useSearch({ strict: false }) as { scan?: string };
+  const queued = useQuery({ ...scanQuery(workspaceId, scanId ?? ""), enabled: Boolean(scanId) });
+  const { resolve } = useCaptureMutations(workspaceId);
 
   const [edition, setEdition] = useState<EditionDraft>(() => emptyEdition(readLastType()));
   const [copy, setCopy] = useState<CopyDraft>(emptyCopy);
@@ -84,6 +90,17 @@ export function AddMediaPage() {
   const [snapshot, setSnapshot] = useState<LookupSnapshot | null>(null);
   // The source's cover as a file: while it is still the chosen cover, it counts as the source's.
   const [sourceCover, setSourceCover] = useState<{ file: File; hash: string } | null>(null);
+
+  const [prefilled, setPrefilled] = useState(false);
+  useEffect(() => {
+    const entry = queued.data;
+    if (!entry || prefilled) return;
+    setPrefilled(true);
+    const isbn = entry.code.startsWith("978") || entry.code.startsWith("979");
+    setEdition({ ...emptyEdition(isbn ? "book" : edition.type), barcode: entry.code });
+    setCopy({ ...emptyCopy(), condition: entry.condition, acquiredOn: entry.acquiredOn ?? "" });
+    setRound((n) => n + 1);
+  }, [queued.data, prefilled, edition.type]);
 
   const resetLookup = () => {
     setFromLookup(false);
@@ -118,6 +135,7 @@ export function AddMediaPage() {
   };
 
   const done = async (editionId: string, title: string, coverFailed = false) => {
+    if (scanId) await resolve.mutateAsync({ scanId, editionId }).catch(() => undefined);
     notifications.show({ color: "teal", message: t("edition.saved", { title }) });
     if (coverFailed) notifications.show({ color: "red", message: t("edition.coverFailed") });
     if (another) {

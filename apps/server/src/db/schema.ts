@@ -343,3 +343,46 @@ export const dataSources = pgTable(
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.source] })],
 );
+
+/**
+ * A recognised or typed barcode of the capture screen (HAM-3, ADR 0106). It is stored first and
+ * processed in the background; the open ones of the queue ("Zu klären") live here until someone
+ * decides. Finished scans are deleted after 30 days.
+ */
+export const scans = pgTable(
+  "scans",
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    /** Who scanned it; the list of last scans shows one's own. */
+    createdBy: text().references(() => users.id, { onDelete: "set null" }),
+    /** Normalised EAN-13. */
+    code: text().notNull(),
+    /** The "Für alle Exemplare" values of that moment. */
+    condition: text(),
+    acquiredOn: date({ mode: "string" }),
+    /** `ScanStatus`. */
+    status: text().notNull().default("waiting"),
+    /** The edition this scan added or ran into (`exists`). */
+    editionId: uuid().references(() => editions.id, { onDelete: "set null" }),
+    /** The copy this scan created, for "Rückgängig". */
+    copyId: uuid().references(() => copies.id, { onDelete: "set null" }),
+    /** Whether this scan created the edition (undo then removes it with its last copy). */
+    createdEdition: boolean().notNull().default(false),
+    /** The title at that moment, for the lists when the edition is gone. */
+    title: text(),
+    /** The sources' errors for `unreachable`, for the queue. */
+    detail: text(),
+    createdAt: createdAt(),
+    /** Set when the scan reaches a final state (added, discarded, undone, resolved). */
+    finishedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    index().on(t.workspaceId, t.status),
+    index().on(t.workspaceId, t.createdBy, t.createdAt),
+    index().on(t.status, t.createdAt),
+    index().on(t.finishedAt),
+  ],
+);

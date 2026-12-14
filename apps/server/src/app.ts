@@ -8,7 +8,10 @@ import { type Auth, withInvitation } from "./auth/auth.ts";
 import { acceptInvitation, findOpenInvitation } from "./auth/invitations.ts";
 import { authMiddleware, type SessionEnv } from "./auth/middleware.ts";
 import { sessionRoutes, userAdminRoutes } from "./auth/routes.ts";
+import { captureRoutes } from "./capture/routes.ts";
+import { createScanWorker, type ScanWorker } from "./capture/worker.ts";
 import { lookupRoutes } from "./catalog/lookup-routes.ts";
+import { lookupService } from "./catalog/lookup-service.ts";
 import { catalogRoutes } from "./catalog/routes.ts";
 import type { Database } from "./db/client.ts";
 import { users, workspaceMembers, workspaces } from "./db/schema.ts";
@@ -36,6 +39,8 @@ export interface AppDeps {
   today?: Today | undefined;
   /** Reverse proxies whose `X-Forwarded-For` is believed (`TRUSTED_PROXIES`); default none. */
   proxies?: TrustedProxies | undefined;
+  /** Processes the capture scans in the background; tests inject one they can wait for. */
+  scanWorker?: ScanWorker | undefined;
   /** Where rejected cross-origin requests are reported (once per distinct origin). */
   log?: CsrfLog | undefined;
 }
@@ -54,7 +59,9 @@ export function createApi({
   updater,
   fetch,
   proxies = trustedProxies([]),
+  scanWorker = createScanWorker({ db, fetch }),
 }: AppDeps) {
+  const lookup = lookupService({ db, fetch });
   const mw = authMiddleware({ auth, db });
   const { requireSession, requireInstanceOwner } = mw;
 
@@ -189,7 +196,8 @@ export function createApi({
       // Domain routes: one `.route("/workspaces", …Routes({ db, mw }))` per area, see
       // workspaces/routes.ts for the access checks.
       .route("/workspaces", catalogRoutes({ db, mw }))
-      .route("/workspaces", lookupRoutes({ db, mw, fetch }))
+      .route("/workspaces", lookupRoutes({ db, mw, lookup }))
+      .route("/workspaces", captureRoutes({ db, mw, worker: scanWorker }))
   );
 }
 

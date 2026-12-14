@@ -1,16 +1,25 @@
 /** The navigation of a workspace (sidebar, a drawer on phones): the app's screens, then management. */
-import { Box, Divider, NavLink, Stack, Text, Title } from "@mantine/core";
-import { IconBooks, IconSettings, IconUsers } from "@tabler/icons-react";
+import { Badge, Box, Divider, NavLink, Stack, Text, Title } from "@mantine/core";
+import { IconBooks, IconChecklist, IconScan, IconSettings, IconUsers } from "@tabler/icons-react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { meQuery } from "../session.ts";
+import { queueQuery } from "./capture/capture-api.ts";
 
-type Section = "members" | "settings";
+type Section = "members" | "settings" | "capture" | "queue";
 
 export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name: string }) {
   const { t } = useTranslation();
   // Subscribes to navigation; reading `router.state` directly wouldn't re-render the links.
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const me = useQuery(meQuery);
+  const role = me.data?.workspaces.find((w) => w.id === workspaceId)?.role;
+  const canCapture = role === "editor" || role === "owner";
+  // The counter on "Zu klären": the open entries of the whole collection.
+  const queue = useQuery(queueQuery(workspaceId, canCapture));
+  const queued = queue.data?.total ?? 0;
   const base = `/workspaces/${workspaceId}`;
   const mediaActive =
     pathname === base || pathname === `${base}/` || pathname.startsWith(`${base}/media/`);
@@ -21,6 +30,7 @@ export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name:
     icon: ReactNode,
     to: "/workspaces/$workspaceId" | `/workspaces/$workspaceId/${Section}`,
     active: boolean,
+    right?: ReactNode,
   ) => (
     <NavLink
       renderRoot={(props) => (
@@ -29,6 +39,7 @@ export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name:
       label={label}
       leftSection={icon}
       active={active}
+      rightSection={right}
       style={{ borderRadius: "var(--mantine-radius-sm)" }}
     />
   );
@@ -40,6 +51,25 @@ export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name:
         {name}
       </Title>
       {link(t("media.title"), icon(IconBooks), "/workspaces/$workspaceId", mediaActive)}
+      {canCapture &&
+        link(
+          t("capture.nav"),
+          icon(IconScan),
+          "/workspaces/$workspaceId/capture",
+          isActive("capture"),
+        )}
+      {canCapture &&
+        link(
+          t("queue.nav"),
+          icon(IconChecklist),
+          "/workspaces/$workspaceId/queue",
+          isActive("queue"),
+          queued > 0 ? (
+            <Badge size="sm" circle color="yellow" aria-label={t("queue.count", { count: queued })}>
+              {queued}
+            </Badge>
+          ) : undefined,
+        )}
       <Divider my="xs" />
       <Box>
         <Text size="xs" fw={600} c="dimmed" tt="uppercase" px="sm" mb={2}>

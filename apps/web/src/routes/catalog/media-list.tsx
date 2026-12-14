@@ -23,7 +23,7 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
-import { IconLayoutGrid, IconList, IconPlus, IconSearch } from "@tabler/icons-react";
+import { IconLayoutGrid, IconList, IconPlus, IconScan, IconSearch } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -119,14 +119,25 @@ export function MediaListPage() {
           )}
         </Group>
         {canEdit && (
-          <Button
-            leftSection={<IconPlus size={16} />}
-            renderRoot={(props) => (
-              <Link to="/workspaces/$workspaceId/media/new" params={{ workspaceId }} {...props} />
-            )}
-          >
-            {t("media.add")}
-          </Button>
+          <Group gap="sm">
+            <Button
+              variant="default"
+              leftSection={<IconScan size={16} />}
+              renderRoot={(props) => (
+                <Link to="/workspaces/$workspaceId/capture" params={{ workspaceId }} {...props} />
+              )}
+            >
+              {t("capture.nav")}
+            </Button>
+            <Button
+              leftSection={<IconPlus size={16} />}
+              renderRoot={(props) => (
+                <Link to="/workspaces/$workspaceId/media/new" params={{ workspaceId }} {...props} />
+              )}
+            >
+              {t("media.add")}
+            </Button>
+          </Group>
         )}
       </Group>
 

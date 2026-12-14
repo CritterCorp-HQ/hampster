@@ -43,6 +43,8 @@ import { LanguageMenu, LanguageSubMenu } from "./language-menu.tsx";
 import { queryClient } from "./query-client.ts";
 import { AccountPage } from "./routes/account.tsx";
 import { LoginPage, SetupPage } from "./routes/auth.tsx";
+import { CapturePage } from "./routes/capture/capture-page.tsx";
+import { QueuePage } from "./routes/capture/queue-page.tsx";
 import { AddMediaPage } from "./routes/catalog/add-media.tsx";
 import { parseMediaSearch } from "./routes/catalog/catalog-api.ts";
 import { EditionPage } from "./routes/catalog/edition-page.tsx";
@@ -383,7 +385,20 @@ const membersRoute = createRoute({
 const addMediaRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/media/new",
+  // `scan`: the queue entry this medium is added for (HAM-3).
+  validateSearch: (search: Record<string, unknown>): { scan?: string } =>
+    typeof search.scan === "string" ? { scan: search.scan } : {},
   component: AddMediaPage,
+});
+const captureRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/capture",
+  component: CapturePage,
+});
+const queueRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/queue",
+  component: QueuePage,
 });
 const editionRoute = createRoute({
   getParentRoute: () => workspaceRoute,
@@ -426,6 +441,8 @@ export const router = createRouter({
       workspaceRoute.addChildren([
         workspaceOverviewRoute,
         addMediaRoute,
+        captureRoute,
+        queueRoute,
         editionRoute,
         membersRoute,
         workspaceSettingsRoute,

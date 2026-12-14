@@ -3,8 +3,11 @@
  * so the data obeys the same rules as data a person enters. Only what the API cannot do (e.g.
  * state an import or a background job would leave) is written directly through `db`.
  */
+
+import { and, eq } from "drizzle-orm";
 import sharp from "sharp";
 import type { Database } from "../db/client.ts";
+import { editions, scans, users } from "../db/schema.ts";
 import type { DemoDataset, DemoMedia, DemoWorkspace } from "./dataset.ts";
 
 /** What the seed needs from a client: requests to `/api/…` with a session. */
@@ -106,6 +109,7 @@ export async function seedDemo({
 
 /** Creates one workspace and loads its media. */
 async function seedWorkspace({
+  db,
   client,
   workspace,
   log,
@@ -121,6 +125,7 @@ async function seedWorkspace({
     name: workspace.name,
   });
   for (const media of workspace.media) await seedMedia(client, id, media);
+  await seedQueue(db, id, workspace);
   return { id, editions: workspace.media.length };
 }
 
@@ -178,4 +183,33 @@ function placeholderCover({ edition, cover }: DemoMedia): Promise<Buffer> {
     </g>
   </svg>`;
   return sharp(Buffer.from(svg)).png().toBuffer();
+}
+
+/**
+ * The queue "Zu klären" as the background worker leaves it: one entry per case. Written directly,
+ * because the demo makes no outgoing requests and so cannot let the worker produce them.
+ */
+async function seedQueue(db: Database, workspaceId: string, workspace: DemoWorkspace) {
+  if (!workspace.queue?.length) return;
+  const [owner] = await db.select({ id: users.id }).from(users).orderBy(users.createdAt).limit(1);
+  const now = Date.now();
+  for (const entry of workspace.queue) {
+    const [existing] = entry.existing
+      ? await db
+          .select({ id: editions.id, title: editions.title })
+          .from(editions)
+          .where(and(eq(editions.workspaceId, workspaceId), eq(editions.barcode, entry.existing)))
+      : [];
+    await db.insert(scans).values({
+      workspaceId,
+      createdBy: owner?.id ?? null,
+      code: entry.code,
+      condition: entry.condition ?? null,
+      status: entry.status,
+      editionId: existing?.id ?? null,
+      title: existing?.title ?? null,
+      detail: entry.detail ?? null,
+      createdAt: new Date(now - entry.minutesAgo * 60_000),
+    });
+  }
 }
