@@ -367,6 +367,18 @@ export const en: Translation = {
     defaultsSet: "set",
     defaultsHint:
       "Applies to every copy created automatically while capturing, and to “Another copy” from “To resolve”.",
+    camera: {
+      label: "Camera picture",
+      hint: "Hold the barcode steady in front of the camera – one item after the other.",
+      invalid: "“{{code}}” is not a valid code (EAN-13, ISBN or UPC-A).",
+      choose: "Choose camera",
+      offTitle: "No camera",
+      denied:
+        "Access to the camera is not allowed. Allow it in the browser's settings for this page, or use the code field.",
+      unavailable:
+        "No camera is available (or the page is not opened over HTTPS). The code field still works.",
+    },
+    sound: { on: "Turn sound on", off: "Turn sound off" },
     lastScans: "Last scans",
     noScans: "Nothing captured yet. The scans of the last hours appear here.",
     undo: "Undo",

@@ -370,6 +370,18 @@ export const de = {
     defaultsSet: "gesetzt",
     defaultsHint:
       "Gilt für jedes Exemplar, das beim Erfassen automatisch angelegt wird, und für „Noch ein Exemplar“ aus „Zu klären“.",
+    camera: {
+      label: "Kamerabild",
+      hint: "Halte den Barcode ruhig vor die Kamera – jedes Medium nach dem anderen.",
+      invalid: "„{{code}}“ ist kein gültiger Code (EAN-13, ISBN oder UPC-A).",
+      choose: "Kamera wählen",
+      offTitle: "Keine Kamera",
+      denied:
+        "Der Zugriff auf die Kamera ist nicht erlaubt. Erlaube ihn in den Einstellungen des Browsers für diese Seite, oder nutze das Code-Feld.",
+      unavailable:
+        "Es ist keine Kamera verfügbar (oder die Seite wird nicht über HTTPS geöffnet). Das Code-Feld funktioniert trotzdem.",
+    },
+    sound: { on: "Ton einschalten", off: "Ton ausschalten" },
     lastScans: "Letzte Scans",
     noScans: "Noch nichts erfasst. Die Scans der letzten Stunden erscheinen hier.",
     undo: "Rückgängig",
