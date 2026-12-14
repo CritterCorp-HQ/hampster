@@ -20,12 +20,20 @@ import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../i18n/format.ts";
 import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
-import { ApiError, settingsQuery, useCatalogMutations } from "./catalog-api.ts";
+import {
+  ApiError,
+  coverFile,
+  type LookupResponse,
+  type LookupSnapshot,
+  settingsQuery,
+  useCatalogMutations,
+} from "./catalog-api.ts";
 import { CoverPicker } from "./cover-editor.tsx";
 import {
   type CopyDraft,
   CopyFields,
   copyFromDraft,
+  draftFromLookup,
   type EditionDraft,
   type EditionErrors,
   EditionFields,
@@ -34,6 +42,7 @@ import {
   emptyEdition,
   validateEdition,
 } from "./edition-form.tsx";
+import { LookupField, LookupNotice, type LookupOutcome } from "./lookup-field.tsx";
 
 const LAST_TYPE_KEY = "hampster.lastMediaType";
 
@@ -65,6 +74,48 @@ export function AddMediaPage() {
   // Bumped to remount the form (focus on the title) for the next item.
   const [round, setRound] = useState(0);
   const [existing, setExisting] = useState<{ editionId: string; title: string } | null>(null);
+  // The barcode lookup (HAM-2): what it found, to be saved with the edition as its snapshot.
+  const [fromLookup, setFromLookup] = useState(false);
+  const [notice, setNotice] = useState<{
+    found: boolean;
+    outcomes: LookupOutcome;
+    unsupported: boolean;
+  } | null>(null);
+  const [snapshot, setSnapshot] = useState<LookupSnapshot | null>(null);
+  // The source's cover as a file: while it is still the chosen cover, it counts as the source's.
+  const [sourceCover, setSourceCover] = useState<{ file: File; hash: string } | null>(null);
+
+  const resetLookup = () => {
+    setFromLookup(false);
+    setNotice(null);
+    setSnapshot(null);
+    setSourceCover(null);
+  };
+
+  const onLookup = (result: LookupResponse) => {
+    resetLookup();
+    setExisting(null);
+    if (result.status === "exists") {
+      setFromLookup(true);
+      setExisting({ editionId: result.editionId, title: result.title });
+      return;
+    }
+    const isbn = result.barcode.startsWith("978") || result.barcode.startsWith("979");
+    if (result.status === "found") {
+      setEdition(draftFromLookup(result.values, result.barcode));
+      const file = result.cover ? coverFile(result.cover.data) : null;
+      setCover(file);
+      if (file && result.cover) setSourceCover({ file, hash: result.cover.hash });
+      setSnapshot(result.snapshot);
+      setNotice({ found: true, outcomes: result.outcomes, unsupported: false });
+    } else {
+      setEdition({ ...emptyEdition(isbn ? "book" : edition.type), barcode: result.barcode });
+      setCover(null);
+      setNotice({ found: false, outcomes: result.outcomes, unsupported: !isbn });
+    }
+    setErrors({});
+    setRound((n) => n + 1);
+  };
 
   const done = async (editionId: string, title: string, coverFailed = false) => {
     notifications.show({ color: "teal", message: t("edition.saved", { title }) });
@@ -75,6 +126,7 @@ export function AddMediaPage() {
       setCopy(emptyCopy());
       setCover(null);
       setExisting(null);
+      resetLookup();
       setRound((n) => n + 1);
       window.scrollTo({ top: 0 });
     } else {
@@ -104,6 +156,8 @@ export function AddMediaPage() {
         edition: input,
         copy: parsed.copy,
         cover,
+        snapshot,
+        coverSourceHash: cover && sourceCover?.file === cover ? sourceCover.hash : null,
       });
       await done(created.id, input.title, created.coverFailed);
     } catch (error) {
@@ -145,6 +199,38 @@ export function AddMediaPage() {
         </Group>
       </Anchor>
       <Title order={2}>{t("edition.addTitle")}</Title>
+
+      <Card withBorder padding="lg">
+        <Stack gap="md">
+          <LookupField workspaceId={workspaceId} onResult={onLookup} />
+          {notice && <LookupNotice {...notice} />}
+          {existing && fromLookup && (
+            <Alert color="yellow" icon={<IconAlertTriangle size={16} />}>
+              <Stack gap="sm">
+                <Text size="sm">{t("edition.exists", { title: existing.title })}</Text>
+                <Group>
+                  <Button size="xs" loading={addCopy.isPending} onClick={addCopyInstead}>
+                    {t("edition.addCopyInstead")}
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="default"
+                    renderRoot={(props) => (
+                      <Link
+                        to="/workspaces/$workspaceId/media/$editionId"
+                        params={{ workspaceId, editionId: existing.editionId }}
+                        {...props}
+                      />
+                    )}
+                  >
+                    {t("edition.openExisting")}
+                  </Button>
+                </Group>
+              </Stack>
+            </Alert>
+          )}
+        </Stack>
+      </Card>
 
       <form onSubmit={submit} key={round}>
         <Stack gap="lg">
@@ -191,7 +277,7 @@ export function AddMediaPage() {
               {errorMessage}
             </Alert>
           )}
-          {existing && (
+          {existing && !fromLookup && (
             <Alert color="yellow" icon={<IconAlertTriangle size={16} />}>
               <Stack gap="sm">
                 <Text size="sm">{t("edition.exists", { title: existing.title })}</Text>

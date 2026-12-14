@@ -1,0 +1,23 @@
+{
+  "kind": "books#volumes",
+  "totalItems": 1,
+  "items": [
+    {
+      "kind": "books#volume",
+      "id": "dicxLgEACAAJ",
+      "volumeInfo": {
+        "title": "Der Herr der Ringe",
+        "subtitle": "Die Gefährten",
+        "authors": ["J. R. R. Tolkien"],
+        "publisher": "Klett-Cotta",
+        "publishedDate": "2012",
+        "pageCount": 608,
+        "printType": "BOOK",
+        "language": "de",
+        "imageLinks": {
+          "thumbnail": "http://books.google.com/books/content?id=dicxLgEACAAJ&printsec=frontcover&img=1&zoom=1&source=gbs_api"
+        }
+      }
+    }
+  ]
+}

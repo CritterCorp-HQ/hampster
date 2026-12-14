@@ -20,6 +20,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { meQuery } from "../session.ts";
 import { CollectionSettingsCard } from "./catalog/collection-settings.tsx";
+import { DataSourcesCard } from "./catalog/data-sources.tsx";
 import { WorkspaceNav } from "./workspace-nav.tsx";
 
 export function useWorkspaceId() {
@@ -239,6 +240,7 @@ export function WorkspaceSettingsPage() {
         </Card>
       )}
       {workspace.role === "owner" && <CollectionSettingsCard workspaceId={workspaceId} />}
+      {workspace.role === "owner" && <DataSourcesCard workspaceId={workspaceId} />}
     </Stack>
   );
 }

@@ -8,16 +8,12 @@
 
 import {
   copyInputSchema,
-  creatorSortKey,
   DEFAULT_CURRENCY,
-  type Edition,
   editionInputSchema,
   fold,
   isCurrency,
   MEDIA_TYPES,
   normalizeBarcode,
-  searchText,
-  titleSortKey,
 } from "@hampster/core";
 import { and, asc, count, desc, eq, exists, ilike, ne, or, type SQL, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -25,10 +21,18 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
-import { collectionSettings, copies, editionCovers, editions } from "../db/schema.ts";
+import {
+  collectionSettings,
+  copies,
+  editionCovers,
+  editionSnapshots,
+  editions,
+} from "../db/schema.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody, queryParams } from "../lib/validate.ts";
 import { MAX_COVER_BYTES, processCover, UnsupportedImageError } from "./covers.ts";
+import { editionRow } from "./edition-row.ts";
+import { snapshotInput } from "./lookup-routes.ts";
 
 export const PAGE_SIZE = 48;
 
@@ -43,9 +47,18 @@ const listQuery = z.object({
   page: z.coerce.number().int().min(1).max(100_000).default(1),
 });
 
-const createEdition = z.object({ edition: editionInputSchema, copy: copyInputSchema });
+const createEdition = z.object({
+  edition: editionInputSchema,
+  copy: copyInputSchema,
+  /** From the ISBN lookup (ADR 0105); ignored unless it is for the edition's barcode. */
+  snapshot: snapshotInput.optional(),
+});
 
-const coverUpload = z.object({ data: z.string().max(Math.ceil((MAX_COVER_BYTES * 4) / 3) + 4) });
+const coverUpload = z.object({
+  data: z.string().max(Math.ceil((MAX_COVER_BYTES * 4) / 3) + 4),
+  /** Set when the image is the source's cover, unchanged: the snapshot then records its hash. */
+  sourceHash: z.string().max(64).optional(),
+});
 const coverQuery = z.object({ size: z.enum(["full", "thumb"]).default("full") });
 
 const settingsInput = z.object({
@@ -53,27 +66,6 @@ const settingsInput = z.object({
 });
 
 const notFound = { error: "not_found" as const };
-
-/** The columns of an edition that come from the input, plus the derived sort and search keys. */
-function editionRow(edition: Edition) {
-  return {
-    type: edition.type,
-    format: edition.format,
-    title: edition.title,
-    subtitle: edition.subtitle,
-    creators: edition.creators,
-    year: edition.year ?? null,
-    publisher: edition.publisher,
-    language: edition.language,
-    barcode: edition.barcode,
-    note: edition.note,
-    sortTitle: edition.sortTitle,
-    details: edition.details as Record<string, unknown>,
-    titleSortKey: titleSortKey(edition.title, edition.sortTitle),
-    creatorSortKey: creatorSortKey(edition.creators),
-    searchText: searchText(edition),
-  };
-}
 
 const editionColumns = {
   id: editions.id,
@@ -273,7 +265,7 @@ export function catalogRoutes({
         requireWorkspaceRole("editor"),
         jsonBody(createEdition),
         async (c) => {
-          const { edition, copy } = c.req.valid("json");
+          const { edition, copy, snapshot } = c.req.valid("json");
           const workspaceId = c.get("workspace").id;
           const existing = await editionWithBarcode(workspaceId, edition.barcode);
           if (existing) return c.json(barcodeExists(existing), 409);
@@ -288,6 +280,16 @@ export function catalogRoutes({
               await tx
                 .insert(copies)
                 .values({ editionId: created.id, ...copy, purchaseCurrency: currency });
+              if (snapshot && snapshot.barcode === edition.barcode)
+                await tx.insert(editionSnapshots).values({
+                  editionId: created.id,
+                  barcode: snapshot.barcode,
+                  sources: snapshot.sources,
+                  fetchedAt: new Date(snapshot.fetchedAt),
+                  values: snapshot.values as unknown as Record<string, unknown>,
+                  raw: snapshot.raw as Record<string, string>,
+                  coverSourceHash: snapshot.coverSourceHash,
+                });
               return created.id;
             });
             return c.json({ id }, 201);
@@ -315,7 +317,19 @@ export function catalogRoutes({
           .from(copies)
           .where(eq(copies.editionId, edition.id))
           .orderBy(asc(copies.createdAt), asc(copies.id));
-        return c.json({ ...edition, copies: editionCopies });
+        const [snapshot] = await db
+          .select({
+            sources: editionSnapshots.sources,
+            fetchedAt: editionSnapshots.fetchedAt,
+            barcode: editionSnapshots.barcode,
+          })
+          .from(editionSnapshots)
+          .where(eq(editionSnapshots.editionId, edition.id));
+        return c.json({
+          ...edition,
+          copies: editionCopies,
+          source: snapshot ? { sources: snapshot.sources, fetchedAt: snapshot.fetchedAt } : null,
+        });
       })
       .put(
         "/:workspaceId/editions/:editionId",
@@ -329,7 +343,18 @@ export function catalogRoutes({
           const existing = await editionWithBarcode(workspaceId, edition.barcode, editionId);
           if (existing) return c.json(barcodeExists(existing), 409);
           try {
-            await db.update(editions).set(editionRow(edition)).where(eq(editions.id, editionId));
+            await db.transaction(async (tx) => {
+              await tx.update(editions).set(editionRow(edition)).where(eq(editions.id, editionId));
+              // The snapshot is about the barcode it was looked up with (ADR 0105).
+              await tx
+                .delete(editionSnapshots)
+                .where(
+                  and(
+                    eq(editionSnapshots.editionId, editionId),
+                    sql`${editionSnapshots.barcode} is distinct from ${edition.barcode}`,
+                  ),
+                );
+            });
           } catch (error) {
             const winner = isUniqueViolation(error)
               ? await editionWithBarcode(workspaceId, edition.barcode, editionId)
@@ -442,10 +467,24 @@ export function catalogRoutes({
               return c.json({ error: "unsupported_image" as const }, 415);
             throw error;
           }
-          await db
-            .insert(editionCovers)
-            .values({ editionId, ...cover })
-            .onConflictDoUpdate({ target: editionCovers.editionId, set: cover });
+          const { sourceHash } = c.req.valid("json");
+          await db.transaction(async (tx) => {
+            await tx
+              .insert(editionCovers)
+              .values({ editionId, ...cover })
+              .onConflictDoUpdate({ target: editionCovers.editionId, set: cover });
+            // The source's own cover, unchanged: remember the hash it is stored under.
+            if (sourceHash)
+              await tx
+                .update(editionSnapshots)
+                .set({ coverStoredHash: cover.hash })
+                .where(
+                  and(
+                    eq(editionSnapshots.editionId, editionId),
+                    eq(editionSnapshots.coverSourceHash, sourceHash),
+                  ),
+                );
+          });
           return c.json({ cover: cover.hash });
         },
       )

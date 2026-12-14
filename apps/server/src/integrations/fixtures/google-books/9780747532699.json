@@ -1,0 +1,22 @@
+{
+  "kind": "books#volumes",
+  "totalItems": 1,
+  "items": [
+    {
+      "kind": "books#volume",
+      "id": "wrOQLV6xB-wC",
+      "volumeInfo": {
+        "title": "Harry Potter and the Philosopher's Stone",
+        "authors": ["J. K. Rowling"],
+        "publisher": "Bloomsbury Publishing",
+        "publishedDate": "1997",
+        "pageCount": 223,
+        "printType": "BOOK",
+        "language": "en",
+        "imageLinks": {
+          "thumbnail": "http://books.google.com/books/content?id=wrOQLV6xB-wC&printsec=frontcover&img=1&zoom=1&edge=curl&source=gbs_api"
+        }
+      }
+    }
+  ]
+}

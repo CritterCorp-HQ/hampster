@@ -54,6 +54,7 @@ import {
   useLanguageName,
   validateEdition,
 } from "./edition-form.tsx";
+import { RefreshButton } from "./refresh-dialog.tsx";
 
 export function EditionPage() {
   const { t } = useTranslation();
@@ -203,6 +204,9 @@ function EditionSection({
                   >
                     {t("edition.edit")}
                   </Button>
+                  {edition.barcode && (
+                    <RefreshButton workspaceId={workspaceId} editionId={edition.id} />
+                  )}
                   {!confirmDelete && (
                     <Button
                       variant="subtle"
@@ -234,6 +238,7 @@ function EditionSection({
 
 function EditionView({ edition }: { edition: EditionDetail }) {
   const { t } = useTranslation();
+  const format = useFormat();
   const languageName = useLanguageName();
   const type = edition.type as MediaType;
   const details = (edition.details ?? {}) as Record<string, unknown>;
@@ -301,6 +306,14 @@ function EditionView({ edition }: { edition: EditionDetail }) {
         </Table>
       )}
       {edition.note && <Text style={{ whiteSpace: "pre-wrap" }}>{edition.note}</Text>}
+      {edition.source && (
+        <Text size="xs" c="dimmed">
+          {t("attribution", {
+            sources: edition.source.sources.map((id) => t(`sources.${id as "dnb"}`)).join(", "),
+            date: format.date(edition.source.fetchedAt),
+          })}
+        </Text>
+      )}
     </Stack>
   );
 }

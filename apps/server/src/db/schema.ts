@@ -302,3 +302,44 @@ export const editionCovers = pgTable("edition_covers", {
   hash: text().notNull(),
   updatedAt: updatedAt(),
 });
+
+/**
+ * Where an edition's data came from (ADR 0105): the normalised values the sources delivered, their
+ * raw responses and the cover hashes. A field counts as corrected when the edition's value differs
+ * from `values`. Belongs to the edition (cascading delete); a changed barcode discards it.
+ */
+export const editionSnapshots = pgTable("edition_snapshots", {
+  editionId: uuid()
+    .primaryKey()
+    .references(() => editions.id, { onDelete: "cascade" }),
+  /** The barcode that was looked up. */
+  barcode: text().notNull(),
+  /** `SourceId[]` that contributed. */
+  sources: jsonb().$type<string[]>().notNull(),
+  fetchedAt: timestamp({ withTimezone: true }).notNull(),
+  /** `SourceValues` as merged. */
+  values: jsonb().$type<Record<string, unknown>>().notNull(),
+  /** The responses by source id. */
+  raw: jsonb().$type<Record<string, string>>().notNull().default({}),
+  /** Hash of the processed cover the source delivered. */
+  coverSourceHash: text(),
+  /** Hash of the cover as stored from it. */
+  coverStoredHash: text(),
+});
+
+/** A collection's switch and last outcomes per data source; a missing row means enabled. */
+export const dataSources = pgTable(
+  "data_sources",
+  {
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    /** `SourceId`. */
+    source: text().notNull(),
+    enabled: boolean().notNull().default(true),
+    lastSuccessAt: timestamp({ withTimezone: true }),
+    lastErrorAt: timestamp({ withTimezone: true }),
+    lastError: text(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.source] })],
+);

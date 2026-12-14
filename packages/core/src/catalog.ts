@@ -23,6 +23,7 @@ export const CREATOR_ROLES = [
   "author",
   "translator",
   "illustrator",
+  "editor",
   "director",
   "artist",
   "other",

@@ -12,6 +12,9 @@ the terms are in [`GLOSSARY.md`](../../GLOSSARY.md).
   one copy; an edition without copies will be a wish (HAM-6). Deleting the last copy deletes the
   edition.
 - A **cover** (`edition_covers`) is optional, one per edition.
+- A **source snapshot** (`edition_snapshots`) records where an edition's data came from
+  ([ADR 0105](../adr/0105-source-snapshot-and-corrected-fields.md)); **data sources**
+  (`data_sources`) hold each source's switch and last outcomes per collection.
 - **Collection settings** (`collection_settings`) hold what only Hampster needs per collection:
   the currency of purchase prices (default EUR).
 
@@ -35,6 +38,38 @@ acceptable, poor; packaging and content are not graded separately), purchase dat
 with its currency ([ADR 0102](../adr/0102-money-as-integer-minor-units.md)) and a note. A price
 keeps the currency it was entered in when the collection's currency changes later.
 
+Creator roles: author, translator, illustrator, editor, director, artist, other.
+
+## Metadata from sources
+
+HAM-2, for books by ISBN; the decisions are in
+[ADR 0105](../adr/0105-source-snapshot-and-corrected-fields.md), the sources in
+[DNB](../integrations/dnb.md), [Open Library](../integrations/open-library.md),
+[Google Books](../integrations/google-books.md).
+
+- **"Medium hinzufügen"** starts with an "EAN / ISBN" field (any notation). A code already in the
+  collection offers "add another copy". Otherwise the sources are asked in parallel (5 s each) and
+  the form opens filled, with the type set to book, the cover as a preview and a line "Daten von
+  …"; failed sources give a non-blocking hint. No match, or a non-ISBN EAN, opens the form with
+  only the barcode. "Ohne Daten weiter" abandons a slow lookup.
+- **Merging** is per field in a fixed priority (DNB first for German-language books, then Open
+  Library, then Google Books; otherwise Open Library, Google Books, DNB); the first non-empty value
+  wins. The cover with the highest resolution wins. A failing source is skipped for this lookup.
+- **Normalisation:** names in natural order, no catalogue artefacts in titles, "Title : Subtitle"
+  split, language as ISO 639-1 where one exists, the year of this edition, the binding only when
+  unambiguous, unknown roles as `other`. Filled: title, subtitle, creators, year, publisher,
+  language, pages, format, cover. Blurb and series stay in the snapshot's raw responses.
+- **Covers** are fetched by the server only from each source's known hosts (https, no
+  credentials, at most 3 redirects, each checked), processed like an upload and never hotlinked;
+  placeholders count as no cover.
+- **Corrections and refresh:** "Daten aktualisieren" on the edition page (editors, only with an
+  ISBN barcode) shows a dialog per differing field; uncorrected fields are preselected, fields
+  the person changed (and an uploaded cover) are marked "von dir geändert" and not selected.
+  Editions without a snapshot can be enriched the same way. "Alles aktuell" if nothing differs.
+- **Attribution:** the edition page permanently shows "Daten von … · abgerufen am …".
+- **Settings** ("Datenquellen", owners): each source on or off (default on) with its last success
+  and last error (green, yellow, red). Disabled sources are not asked.
+
 ## Rules
 
 - **Barcodes** are stored as EAN-13 (`normalizeBarcode`): EAN-13 and ISBN-13 as they are, ISBN-10
@@ -55,15 +90,19 @@ keeps the currency it was entered in when the collection's currency changes late
 
 All under `/api/workspaces/:workspaceId`:
 
-| Method and path                              | What                                                                       |
-| -------------------------------------------- | -------------------------------------------------------------------------- |
-| `GET /media?q=&type=&format=&sort=&page=`    | the media list, 48 per page; `sort` is `added`, `title`, `creator`, `year` |
-| `POST /editions`                             | `{ edition, copy }`: a new edition with its first copy                     |
-| `GET`, `PUT`, `DELETE /editions/:id`         | one edition with its copies; `PUT` replaces it; `DELETE` takes all copies  |
-| `POST /editions/:id/copies`                  | another copy                                                               |
-| `PUT`, `DELETE /editions/:id/copies/:copyId` | change or delete a copy (`{ editionDeleted }` after the last one)          |
-| `PUT`, `DELETE`, `GET /editions/:id/cover`   | upload (`{ data: base64 }`), remove, fetch (`?size=thumb`, `?v=hash`)      |
-| `GET`, `PUT /collection-settings`            | `{ currency }`                                                             |
+| Method and path                              | What                                                                        |
+| -------------------------------------------- | --------------------------------------------------------------------------- |
+| `GET /media?q=&type=&format=&sort=&page=`    | the media list, 48 per page; `sort` is `added`, `title`, `creator`, `year`  |
+| `POST /editions`                             | `{ edition, copy }`: a new edition with its first copy                      |
+| `GET`, `PUT`, `DELETE /editions/:id`         | one edition with its copies; `PUT` replaces it; `DELETE` takes all copies   |
+| `POST /editions/:id/copies`                  | another copy                                                                |
+| `PUT`, `DELETE /editions/:id/copies/:copyId` | change or delete a copy (`{ editionDeleted }` after the last one)           |
+| `PUT`, `DELETE`, `GET /editions/:id/cover`   | upload (`{ data: base64 }`), remove, fetch (`?size=thumb`, `?v=hash`)       |
+| `GET`, `PUT /collection-settings`            | `{ currency }`                                                              |
+| `POST /lookup`                               | `{ code }` → `exists`, `found` (values, cover, snapshot) or `not_found`     |
+| `POST /editions/:id/refresh`                 | preview: the differing fields, preselected or not, the cover, a snapshot    |
+| `POST /editions/:id/refresh/apply`           | `{ fields, snapshot, cover? }`: applies the selected, replaces the snapshot |
+| `GET /data-sources`, `PUT /data-sources/:id` | owners: the sources with status; `{ enabled }`                              |
 
 Covers are uploaded as base64 in JSON because the API only takes JSON bodies
 ([ADR 0026](../adr/0026-csrf-protection-by-origin.md)); up to 10 MB of JPEG, PNG, WebP or AVIF.
@@ -73,7 +112,7 @@ Covers are uploaded as base64 in JSON because the API only takes JSON bodies
 - **Medien** (the collection's start page): table (default) or cover grid, remembered per
   browser; search, type and format filters, sort, paging. The state is in the URL. On phones the
   table is a compact list.
-- **Medium hinzufügen**: type, the fields of that type, cover, the first copy's details
+- **Medium hinzufügen**: the barcode lookup (see above), type, the fields of that type, cover, the first copy's details
   (collapsed). "Danach noch eins" keeps the type and starts over for the next item.
 - **An edition**: cover, data and its copies; editors edit both in place.
 - **Settings** of the collection: the currency, for owners.
