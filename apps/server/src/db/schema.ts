@@ -5,9 +5,13 @@
  */
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
+  customType,
+  date,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -202,3 +206,99 @@ export const invitations = pgTable(
 // --- Domain ------------------------------------------------------------------
 //
 // The app's own tables go here; each one belongs to a workspace (`workspaceId`, cascade).
+
+const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
+  dataType: () => "bytea",
+});
+
+/**
+ * Settings of a collection (the workspace, ADR 0100) that only Hampster has. A missing row means
+ * the defaults.
+ */
+export const collectionSettings = pgTable("collection_settings", {
+  workspaceId: uuid()
+    .primaryKey()
+    .references(() => workspaces.id, { onDelete: "cascade" }),
+  /** ISO 4217; purchase prices are entered in it (ADR 0102). */
+  currency: text().notNull().default("EUR"),
+  updatedAt: updatedAt(),
+});
+
+/**
+ * What has a barcode and metadata (ADR 0103): common columns plus `details`, the type-specific
+ * fields validated by `DETAILS_SCHEMAS` in `@hampster/core`. The sort keys and the search text are
+ * derived from the other columns on every write (`titleSortKey`, `creatorSortKey`, `searchText`).
+ */
+export const editions = pgTable(
+  "editions",
+  {
+    id: id(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    /** `MediaType`: book, film, music, other. */
+    type: text().notNull(),
+    format: text(),
+    title: text().notNull(),
+    subtitle: text(),
+    /** Ordered `{ name, role }[]`. */
+    creators: jsonb().$type<{ name: string; role: string }[]>().notNull().default([]),
+    year: integer(),
+    publisher: text(),
+    language: text(),
+    /** EAN-13; unique per collection when set. */
+    barcode: text(),
+    note: text(),
+    /** Overrides the computed sort key, as the person typed it. */
+    sortTitle: text(),
+    details: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    titleSortKey: text().notNull(),
+    creatorSortKey: text().notNull().default(""),
+    searchText: text().notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("editions_barcode_per_workspace")
+      .on(t.workspaceId, t.barcode)
+      .where(sql`${t.barcode} is not null`),
+    index().on(t.workspaceId, t.titleSortKey),
+    index().on(t.workspaceId, t.creatorSortKey),
+    index().on(t.workspaceId, t.createdAt),
+    index().on(t.workspaceId, t.type, t.format),
+    index("editions_search_text_trgm").using("gin", t.searchText.op("gin_trgm_ops")),
+  ],
+);
+
+/** A physical piece of an edition in the collection. */
+export const copies = pgTable(
+  "copies",
+  {
+    id: id(),
+    editionId: uuid()
+      .notNull()
+      .references(() => editions.id, { onDelete: "cascade" }),
+    /** `Condition`, or null if not graded. */
+    condition: text(),
+    acquiredOn: date({ mode: "string" }),
+    /** Minor units of `purchaseCurrency` (ADR 0102). */
+    purchasePrice: bigint({ mode: "number" }),
+    purchaseCurrency: text(),
+    note: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.editionId)],
+);
+
+/** An edition's cover (ADR 0104): WebP, at most 600 px, plus a 120 px thumbnail. */
+export const editionCovers = pgTable("edition_covers", {
+  editionId: uuid()
+    .primaryKey()
+    .references(() => editions.id, { onDelete: "cascade" }),
+  image: bytea().notNull(),
+  thumbnail: bytea().notNull(),
+  /** Content hash: the `ETag` and the cache-busting part of the URL. */
+  hash: text().notNull(),
+  updatedAt: updatedAt(),
+});

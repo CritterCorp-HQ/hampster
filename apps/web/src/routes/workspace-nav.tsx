@@ -1,6 +1,6 @@
 /** The navigation of a workspace (sidebar, a drawer on phones): the app's screens, then management. */
 import { Box, Divider, NavLink, Stack, Text, Title } from "@mantine/core";
-import { IconHome, IconSettings, IconUsers } from "@tabler/icons-react";
+import { IconBooks, IconSettings, IconUsers } from "@tabler/icons-react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,7 +12,8 @@ export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name:
   // Subscribes to navigation; reading `router.state` directly wouldn't re-render the links.
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const base = `/workspaces/${workspaceId}`;
-  const overviewActive = pathname === base || pathname === `${base}/`;
+  const mediaActive =
+    pathname === base || pathname === `${base}/` || pathname.startsWith(`${base}/media/`);
   const isActive = (path: string) => pathname === `${base}/${path}`;
 
   const link = (
@@ -38,7 +39,7 @@ export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name:
       <Title order={4} px="sm" mb={4} lineClamp={2}>
         {name}
       </Title>
-      {link(t("workspace.overview"), icon(IconHome), "/workspaces/$workspaceId", overviewActive)}
+      {link(t("media.title"), icon(IconBooks), "/workspaces/$workspaceId", mediaActive)}
       <Divider my="xs" />
       <Box>
         <Text size="xs" fw={600} c="dimmed" tt="uppercase" px="sm" mb={2}>

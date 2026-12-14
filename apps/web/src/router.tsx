@@ -43,18 +43,17 @@ import { LanguageMenu, LanguageSubMenu } from "./language-menu.tsx";
 import { queryClient } from "./query-client.ts";
 import { AccountPage } from "./routes/account.tsx";
 import { LoginPage, SetupPage } from "./routes/auth.tsx";
+import { AddMediaPage } from "./routes/catalog/add-media.tsx";
+import { parseMediaSearch } from "./routes/catalog/catalog-api.ts";
+import { EditionPage } from "./routes/catalog/edition-page.tsx";
+import { MediaListPage } from "./routes/catalog/media-list.tsx";
 import { InvitePage } from "./routes/invite.tsx";
 import { MembersPage } from "./routes/members.tsx";
 import { SystemPage } from "./routes/system.tsx";
 import { fetchSystem, systemQueryKey, updateAvailable } from "./routes/system-query.ts";
 import { UsersPage } from "./routes/users.tsx";
 import { WorkspaceNav } from "./routes/workspace-nav.tsx";
-import {
-  WorkspaceLayout,
-  WorkspaceOverviewPage,
-  WorkspaceSettingsPage,
-  WorkspacesPage,
-} from "./routes/workspaces.tsx";
+import { WorkspaceLayout, WorkspaceSettingsPage, WorkspacesPage } from "./routes/workspaces.tsx";
 import { meQuery, safeRedirect, setupQuery, signOut } from "./session.ts";
 
 const LAST_WORKSPACE_KEY = "app.lastWorkspace";
@@ -362,10 +361,12 @@ const workspaceRoute = createRoute({
   },
   component: WorkspaceLayout,
 });
+/** The start page of a collection is its media list (HAM-1). */
 const workspaceOverviewRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/",
-  component: WorkspaceOverviewPage,
+  validateSearch: parseMediaSearch,
+  component: MediaListPage,
 });
 const workspaceSettingsRoute = createRoute({
   getParentRoute: () => workspaceRoute,
@@ -379,6 +380,16 @@ const membersRoute = createRoute({
 });
 
 // The app's own screens go here, as children of `workspaceRoute`.
+const addMediaRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/media/new",
+  component: AddMediaPage,
+});
+const editionRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/media/$editionId",
+  component: EditionPage,
+});
 
 const accountSettingsRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -412,7 +423,13 @@ export const router = createRouter({
     appRoute.addChildren([
       indexRoute,
       workspacesRoute,
-      workspaceRoute.addChildren([workspaceOverviewRoute, membersRoute, workspaceSettingsRoute]),
+      workspaceRoute.addChildren([
+        workspaceOverviewRoute,
+        addMediaRoute,
+        editionRoute,
+        membersRoute,
+        workspaceSettingsRoute,
+      ]),
       accountSettingsRoute,
       systemRoute,
       usersRoute,

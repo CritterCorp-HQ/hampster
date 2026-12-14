@@ -1,0 +1,250 @@
+/** Queries, mutations and helpers of the catalogue screens (docs/domain/catalog.md). */
+import type { Copy, Edition } from "@hampster/core";
+import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { api } from "../../api.ts";
+
+export const MEDIA_SORTS = ["added", "title", "creator", "year"] as const;
+export type MediaSort = (typeof MEDIA_SORTS)[number];
+
+/** The media list's state in the URL (`?q=…&type=…`). */
+export interface MediaSearch {
+  q?: string | undefined;
+  type?: string | undefined;
+  format?: string | undefined;
+  sort?: MediaSort | undefined;
+  page?: number | undefined;
+}
+
+export function parseMediaSearch(search: Record<string, unknown>): MediaSearch {
+  const text = (value: unknown) =>
+    typeof value === "string" && value.trim() !== "" ? value : undefined;
+  const result: MediaSearch = {};
+  const q = text(search.q);
+  const type = text(search.type);
+  const format = text(search.format);
+  const sort = MEDIA_SORTS.find((s) => s === search.sort);
+  const page = Number(search.page);
+  if (q) result.q = q;
+  if (type) result.type = type;
+  if (format) result.format = format;
+  if (sort && sort !== "added") result.sort = sort;
+  if (Number.isInteger(page) && page > 1) result.page = page;
+  return result;
+}
+
+/** Thrown for answers the screens show as a message; `code` is the API's `error`. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly body: Record<string, unknown>;
+
+  constructor(status: number, code: string, body: Record<string, unknown> = {}) {
+    super(code);
+    this.status = status;
+    this.code = code;
+    this.body = body;
+  }
+}
+
+async function failure(res: Response): Promise<never> {
+  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  throw new ApiError(res.status, typeof body.error === "string" ? body.error : "failed", body);
+}
+
+export const mediaKey = (workspaceId: string) => ["workspaces", workspaceId, "media"] as const;
+export const editionKey = (workspaceId: string, editionId: string) =>
+  ["workspaces", workspaceId, "editions", editionId] as const;
+export const settingsKey = (workspaceId: string) =>
+  ["workspaces", workspaceId, "collection-settings"] as const;
+
+export const mediaQuery = (workspaceId: string, search: MediaSearch) =>
+  queryOptions({
+    queryKey: [...mediaKey(workspaceId), search],
+    queryFn: async () => {
+      const res = await api.workspaces[":workspaceId"].media.$get({
+        param: { workspaceId },
+        query: {
+          ...(search.q && { q: search.q }),
+          ...(search.type && { type: search.type as "book" }),
+          ...(search.format && { format: search.format }),
+          sort: search.sort ?? "added",
+          page: String(search.page ?? 1),
+        },
+      });
+      if (!res.ok) return failure(res);
+      return res.json();
+    },
+    placeholderData: (previous) => previous,
+  });
+
+export type MediaItem = Awaited<
+  ReturnType<NonNullable<ReturnType<typeof mediaQuery>["queryFn"]>>
+>["items"][number];
+
+export const editionQuery = (workspaceId: string, editionId: string) =>
+  queryOptions({
+    queryKey: editionKey(workspaceId, editionId),
+    queryFn: async () => {
+      const res = await api.workspaces[":workspaceId"].editions[":editionId"].$get({
+        param: { workspaceId, editionId },
+      });
+      if (res.status === 404) return null;
+      if (!res.ok) return failure(res);
+      return res.json();
+    },
+  });
+
+export type EditionDetail = NonNullable<
+  Awaited<ReturnType<NonNullable<ReturnType<typeof editionQuery>["queryFn"]>>>
+>;
+export type CopyDetail = EditionDetail["copies"][number];
+
+export const settingsQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: settingsKey(workspaceId),
+    queryFn: async () => {
+      const res = await api.workspaces[":workspaceId"]["collection-settings"].$get({
+        param: { workspaceId },
+      });
+      if (!res.ok) return failure(res);
+      return res.json();
+    },
+    staleTime: 60_000,
+  });
+
+/** URL of an edition's cover; the hash makes a changed cover a new URL. */
+export function coverUrl(
+  workspaceId: string,
+  editionId: string,
+  hash: string,
+  size: "full" | "thumb",
+) {
+  return `/api/workspaces/${workspaceId}/editions/${editionId}/cover?v=${hash}&size=${size}`;
+}
+
+export const MAX_COVER_BYTES = 10 * 1024 * 1024;
+export const COVER_TYPES = ["image/jpeg", "image/png", "image/webp", "image/avif"];
+
+function base64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ""));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function uploadCover(workspaceId: string, editionId: string, file: File) {
+  if (file.size > MAX_COVER_BYTES) throw new ApiError(413, "too_large");
+  const res = await api.workspaces[":workspaceId"].editions[":editionId"].cover.$put({
+    param: { workspaceId, editionId },
+    json: { data: await base64(file) },
+  });
+  if (!res.ok) return failure(res);
+  return res.json();
+}
+
+/** Mutations of one collection's catalogue; each refreshes what it changed. */
+export function useCatalogMutations(workspaceId: string) {
+  const queryClient = useQueryClient();
+  const refresh = (editionId?: string) =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: mediaKey(workspaceId) }),
+      editionId && queryClient.invalidateQueries({ queryKey: editionKey(workspaceId, editionId) }),
+    ]);
+  const param = (editionId: string) => ({ workspaceId, editionId });
+
+  return {
+    createEdition: useMutation({
+      mutationFn: async (input: { edition: Edition; copy: Copy; cover?: File | null }) => {
+        const res = await api.workspaces[":workspaceId"].editions.$post({
+          param: { workspaceId },
+          json: { edition: input.edition, copy: input.copy },
+        });
+        if (!res.ok) return failure(res);
+        const { id } = await res.json();
+        // The edition exists even if the cover fails: report it, don't fail the whole save.
+        let coverFailed = false;
+        if (input.cover) {
+          try {
+            await uploadCover(workspaceId, id, input.cover);
+          } catch {
+            coverFailed = true;
+          }
+        }
+        return { id, coverFailed };
+      },
+      onSettled: () => refresh(),
+    }),
+    updateEdition: useMutation({
+      mutationFn: async ({ editionId, edition }: { editionId: string; edition: Edition }) => {
+        const res = await api.workspaces[":workspaceId"].editions[":editionId"].$put({
+          param: param(editionId),
+          json: edition,
+        });
+        if (!res.ok) return failure(res);
+      },
+      onSettled: (_, __, { editionId }) => refresh(editionId),
+    }),
+    deleteEdition: useMutation({
+      mutationFn: async (editionId: string) => {
+        const res = await api.workspaces[":workspaceId"].editions[":editionId"].$delete({
+          param: param(editionId),
+        });
+        if (!res.ok) return failure(res);
+      },
+      onSettled: () => refresh(),
+    }),
+    addCopy: useMutation({
+      mutationFn: async ({ editionId, copy }: { editionId: string; copy: Copy }) => {
+        const res = await api.workspaces[":workspaceId"].editions[":editionId"].copies.$post({
+          param: param(editionId),
+          json: copy,
+        });
+        if (!res.ok) return failure(res);
+      },
+      onSettled: (_, __, { editionId }) => refresh(editionId),
+    }),
+    updateCopy: useMutation({
+      mutationFn: async ({
+        editionId,
+        copyId,
+        copy,
+      }: {
+        editionId: string;
+        copyId: string;
+        copy: Copy;
+      }) => {
+        const res = await api.workspaces[":workspaceId"].editions[":editionId"].copies[
+          ":copyId"
+        ].$put({ param: { ...param(editionId), copyId }, json: copy });
+        if (!res.ok) return failure(res);
+      },
+      onSettled: (_, __, { editionId }) => refresh(editionId),
+    }),
+    deleteCopy: useMutation({
+      mutationFn: async ({ editionId, copyId }: { editionId: string; copyId: string }) => {
+        const res = await api.workspaces[":workspaceId"].editions[":editionId"].copies[
+          ":copyId"
+        ].$delete({ param: { ...param(editionId), copyId } });
+        if (!res.ok) return failure(res);
+        return res.json();
+      },
+      onSettled: (_, __, { editionId }) => refresh(editionId),
+    }),
+    setCover: useMutation({
+      mutationFn: ({ editionId, file }: { editionId: string; file: File }) =>
+        uploadCover(workspaceId, editionId, file),
+      onSettled: (_, __, { editionId }) => refresh(editionId),
+    }),
+    removeCover: useMutation({
+      mutationFn: async (editionId: string) => {
+        const res = await api.workspaces[":workspaceId"].editions[":editionId"].cover.$delete({
+          param: param(editionId),
+        });
+        if (!res.ok) return failure(res);
+      },
+      onSettled: (_, __, editionId) => refresh(editionId),
+    }),
+  };
+}
