@@ -36,5 +36,8 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 
 ## App
 
-| #   | Decision | Status |
-| --- | -------- | ------ |
+| #                                            | Decision                                                                        | Status   |
+| -------------------------------------------- | ------------------------------------------------------------------------------- | -------- |
+| [0100](0100-collection-is-the-workspace.md)  | The workspace is a "Sammlung", shared by a household; groups are "Kollektionen" | Accepted |
+| [0101](0101-no-reference-product.md)         | No reference product; domain questions are decided one by one                   | Accepted |
+| [0102](0102-money-as-integer-minor-units.md) | Money as integer minor units                                                    | Accepted |

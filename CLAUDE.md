@@ -1,7 +1,9 @@
 # Hampster
 
-Self-hosted web app on the shared platform (accounts, 2FA, workspaces with roles and invitations,
-self-updating Docker deployment with signed images). <!-- Replace with one sentence on what this app does. -->
+Self-hosted media management for a household (books, films, records and anything else): bulk
+capture by barcode with the laptop camera, metadata and new/used prices from external sources, a
+wishlist, later public showcases of what is for sale. Built on the shared platform (accounts, 2FA,
+workspaces with roles and invitations, self-updating Docker deployment with signed images).
 Start with `docs/vision.md` (hard requirements), `docs/architecture.md` and `docs/platform.md`.
 `docs/template.md` explains what came from the template and how template updates come in.
 
@@ -19,7 +21,7 @@ pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different v
 
 - Planned and larger work lives in Leeroy as work items (English; type, priority, topic labels;
   see "Issue tracker" below); a request that can be done right away needs no work item, a pull
-  request alone is enough. Branch per change, the PR title ends with the identifier (`… (KEY-42)`),
+  request alone is enough. Branch per change, the PR title ends with the identifier (`… (HAM-42)`),
   the description explains what and why, the PR gets the `type:` label matching the work item's
   type (or `skip-changelog`). After merging, set the work item to its completed status: nothing
   closes it automatically. Details: `docs/development.md#workflow`.
@@ -41,6 +43,11 @@ pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different v
 - Update the docs in `docs/` together with behaviour changes; hard-to-reverse decisions get an ADR (`docs/adr/`).
 - Docs and code in English; UI German first, no hard-coded UI strings (`apps/web/src/i18n/`).
 - UI with Mantine components; no Tailwind or other utility-class CSS.
+- A workspace is a "Sammlung" / "Collection" in the UI; a group of related media is a
+  "Kollektion" / "Set", never a "collection" (ADR 0100, `GLOSSARY.md`).
+- Money is integer minor units with its currency, never floats (ADR 0102, `packages/core/src/money.ts`).
+- Data sources (metadata, prices, marketplaces) are integrations: one per service, injected
+  `fetch`, tested without network, documented in `docs/integrations/`, set up in the UI.
 - `main` is deployed (image `edge`): work on branches, merge only when CI (incl. the e2e update
   test) is green, never edit a migration that is on `main`.
 
@@ -48,10 +55,9 @@ pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different v
 
 ### Issue tracker
 
-Work items live in the owner's Leeroy, area **`<KEY>`** (identifiers `<KEY>-42`; set when the app is
-created, see `docs/template.md`), via the `leeroy` MCP server. Leeroy has no comments yet: notes go
-into the description. Pull requests stay on GitHub (`Frdnspnzr/hampster`, via `gh`). See
-`docs/agents/issue-tracker.md`.
+Work items live in the owner's Leeroy, area **`HAM`** (identifiers `HAM-42`), via the `leeroy`
+MCP server. Leeroy has no comments yet: notes go into the description. Pull requests stay on
+GitHub (`Frdnspnzr/hampster`, via `gh`). See `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 

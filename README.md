@@ -2,12 +2,20 @@
 
 # Hampster
 
-A self-hosted web app for you and the people you share it with: accounts with two-factor
-authentication, shared workspaces with roles and invitations, one Docker deployment that updates
-itself from the System page, signed images, German and English UI.
+Self-hosted media management for a household: books, films, records and anything else. Hold one
+item after the other in front of the laptop camera and Hampster recognises the barcode and fetches
+the data; it keeps a wishlist, knows what the collection is currently worth new and used, and
+later shows what is for sale on public showcases.
 
-**This is the template.** It is the platform of [Budget Budget](https://github.com/Frdnspnzr/budget-budget)
-without its budgeting domain. A new app starts as a clone of it: [docs/template.md](docs/template.md).
+The name: _hamstern_ is German for hoarding, which is what a media collection is about, and
+[Hampster Dance](https://en.wikipedia.org/wiki/Hampster_Dance) (1998) was a song that ended up as
+a real single. The mascot to come: a hamster with stuffed cheeks and a record under its arm.
+
+Built on the platform of [Budget Budget](https://github.com/Frdnspnzr/budget-budget) (accounts with
+two-factor authentication, shared collections with roles and invitations, one Docker deployment
+that updates itself, signed images, German and English UI), taken from the
+[app template](https://github.com/Frdnspnzr/app-template): [docs/template.md](docs/template.md).
+Requirements: [docs/vision.md](docs/vision.md).
 
 **Status:** planned work and bugs live as work items in Leeroy (the app's area, see `CLAUDE.md`);
 how we work: [development.md](docs/development.md#workflow).
