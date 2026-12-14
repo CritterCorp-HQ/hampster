@@ -9,6 +9,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { createApp } from "../app.ts";
 import { type AuthOptions, createAuth } from "../auth/auth.ts";
+import { createScanWorker } from "../capture/worker.ts";
 import { type Database, drizzleOptions } from "../db/client.ts";
 import { migrationsFolder } from "../db/migrate.ts";
 import { trustedProxies } from "../lib/client-ip.ts";
@@ -151,6 +152,7 @@ export function createTestApp(
     passwordHasher: fastPasswordHasher,
   });
   const secrets = new SecretBox("test-secret-test-secret-test-secret-00");
+  const scanWorker = createScanWorker({ db, fetch });
   const app = createApp({
     db,
     auth,
@@ -160,11 +162,17 @@ export function createTestApp(
     updater,
     secrets,
     fetch,
+    scanWorker,
     today,
     proxies: proxies && trustedProxies(proxies),
     log,
   });
-  return { app, secrets, client: (options?: ClientOptions) => new TestClient(app, options) };
+  return {
+    app,
+    secrets,
+    scanWorker,
+    client: (options?: ClientOptions) => new TestClient(app, options),
+  };
 }
 
 const unexpectedFetch: typeof fetch = async (input) => {

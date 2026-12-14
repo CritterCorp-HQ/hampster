@@ -28,6 +28,7 @@ import {
   editionSnapshots,
   editions,
 } from "../db/schema.ts";
+import { isUniqueViolation } from "../lib/pg-errors.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody, queryParams } from "../lib/validate.ts";
 import { MAX_COVER_BYTES, processCover, UnsupportedImageError } from "./covers.ts";
@@ -96,12 +97,6 @@ const copyColumns = {
 };
 
 const escapeLike = (text: string) => text.replace(/[\\%_]/g, (char) => `\\${char}`);
-
-/** Whether an error is PostgreSQL's unique violation (directly or wrapped by drizzle). */
-function isUniqueViolation(error: unknown): boolean {
-  const code = (e: unknown) => (e as { code?: unknown } | null)?.code;
-  return code(error) === "23505" || code((error as { cause?: unknown } | null)?.cause) === "23505";
-}
 
 export function catalogRoutes({
   db,

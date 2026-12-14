@@ -15,7 +15,7 @@ export async function createWorld(
     fetch,
   }: { today?: (() => string) | undefined; fetch?: typeof globalThis.fetch | undefined } = {},
 ) {
-  const { client } = createTestApp(database.db, { today, ...(fetch && { fetch }) });
+  const { client, scanWorker } = createTestApp(database.db, { today, ...(fetch && { fetch }) });
   const owner = client();
   await owner.signUp("owner@example.com", "Olga");
   const home = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
@@ -36,6 +36,7 @@ export async function createWorld(
   }
 
   return {
+    scanWorker,
     owner,
     home: home.id,
     other: other.id,

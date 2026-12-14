@@ -51,5 +51,14 @@ describe("seedDemo", () => {
     };
     expect(media.total).toBe(dataset.main.media.length);
     expect(media.items.some((item) => item.cover !== null)).toBe(true);
+
+    const queue = (await (await owner.get(`/workspaces/${main.id}/scans/queue`)).json()) as {
+      items: { status: string }[];
+    };
+    expect(queue.items.map((item) => item.status).sort()).toEqual([
+      "exists",
+      "no_data",
+      "unreachable",
+    ]);
   });
 });

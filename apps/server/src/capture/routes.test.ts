@@ -1,0 +1,354 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { copies, dataSources, editionCovers, editions, scans } from "../db/schema.ts";
+import { createFakeSources } from "../test/fake-sources.ts";
+import { createTestDatabase } from "../test/harness.ts";
+import { createWorld, json, type World } from "../test/world.ts";
+
+let database: Awaited<ReturnType<typeof createTestDatabase>>;
+let sources: Awaited<ReturnType<typeof createFakeSources>>;
+let world: World;
+beforeAll(async () => {
+  database = await createTestDatabase();
+  sources = await createFakeSources();
+});
+afterAll(() => database.close());
+beforeEach(async () => {
+  sources.state.behaviour = {};
+  sources.state.requests = [];
+  await database.reset();
+  world = await createWorld(database, { fetch: sources.fetch });
+});
+
+const LOTR = "9783608939811";
+const MORT = "9780552131063";
+const HARRY = "9780747532699";
+const UNKNOWN_ISBN = "9781234567897";
+const FILM_EAN = "5051889004578";
+
+interface Item {
+  id: string;
+  code: string;
+  status: string;
+  title: string | null;
+  editionId: string | null;
+  cover: string | null;
+  detail: string | null;
+  condition: string | null;
+  acquiredOn: string | null;
+}
+
+const base = () => `/workspaces/${world.home}`;
+const scan = async (code: string, extra: Record<string, unknown> = {}) => {
+  const res = await world.editor.post(`${base()}/scans`, { code, ...extra });
+  return { res, body: await json<{ id: string; code: string }>(res) };
+};
+const get = async (path: string) =>
+  json<{ items: Item[]; total: number }>(await world.editor.get(`${base()}${path}`));
+const statusOf = async (id: string) =>
+  (await json<Item>(await world.editor.get(`${base()}/scans/${id}`))).status;
+const countOf = async (table: typeof editions | typeof copies) =>
+  (await database.db.select().from(table)).length;
+
+describe("posting a scan", () => {
+  it("answers at once and adds the book with cover, snapshot and the copy defaults", async () => {
+    const { res, body } = await scan("978-3-608-93981-1", {
+      condition: "good",
+      acquiredOn: "2026-12-01",
+    });
+    expect(res.status).toBe(201);
+    expect(body.code).toBe(LOTR);
+    await world.scanWorker.idle();
+
+    const { items } = await get("/scans");
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      status: "added",
+      title: "Der Herr der Ringe Teil 1. Die Gefährten",
+      condition: "good",
+      acquiredOn: "2026-12-01",
+    });
+    expect(items[0]?.cover).toBeTruthy();
+    const [copy] = await database.db.select().from(copies);
+    expect(copy).toMatchObject({ condition: "good", acquiredOn: "2026-12-01" });
+    expect(await database.db.select().from(editionCovers)).toHaveLength(1);
+
+    const detail = await json<{ source: { sources: string[] } | null }>(
+      await world.editor.get(`${base()}/editions/${items[0]?.editionId}`),
+    );
+    expect(detail.source?.sources).toContain("dnb");
+  });
+
+  it("rejects an invalid code without storing it", async () => {
+    const { res } = await scan("9783608939812");
+    expect(res.status).toBe(400);
+    expect(await database.db.select().from(scans)).toHaveLength(0);
+  });
+
+  it("keeps viewers and outsiders out of capture and queue", async () => {
+    // A viewer is a member without the role; an outsider doesn't even learn the collection exists.
+    for (const [person, status] of [
+      [world.viewer, 403],
+      [world.outsider, 404],
+    ] as const) {
+      expect((await person.post(`${base()}/scans`, { code: LOTR })).status).toBe(status);
+      expect((await person.get(`${base()}/scans`)).status).toBe(status);
+      expect((await person.get(`${base()}/scans/queue`)).status).toBe(status);
+    }
+    expect((await world.owner.post(`${base()}/scans`, { code: MORT })).status).toBe(201);
+  });
+});
+
+describe("what ends in the queue", () => {
+  it("puts an ISBN nobody knows, a non-ISBN EAN and disabled sources into 'no data'", async () => {
+    await scan(UNKNOWN_ISBN);
+    await scan(FILM_EAN);
+    await world.scanWorker.idle();
+    expect((await get("/scans")).items.map((i) => i.status)).toEqual(["no_data", "no_data"]);
+    expect(await countOf(editions)).toBe(0);
+
+    for (const source of ["dnb", "open-library", "google-books"])
+      await world.owner.put(`${base()}/data-sources/${source}`, { enabled: false });
+    sources.state.requests = [];
+    await scan(MORT);
+    await world.scanWorker.idle();
+    expect((await get("/scans/queue")).items.at(-1)?.status).toBe("no_data");
+    expect(sources.state.requests).toEqual([]);
+  });
+
+  it("puts a barcode that is already in the collection into the queue, never a second copy", async () => {
+    await scan(MORT);
+    await world.scanWorker.idle();
+    await scan(MORT);
+    await world.scanWorker.idle();
+    const queue = await get("/scans/queue");
+    expect(queue.items).toMatchObject([{ status: "exists", title: "Mort" }]);
+    expect(await countOf(copies)).toBe(1);
+  });
+
+  it("puts a lookup in which every source failed into the queue as unreachable", async () => {
+    sources.state.behaviour = { dnb: "timeout", "open-library": "429", "google-books": "429" };
+    await scan(MORT);
+    await world.scanWorker.idle();
+    const [entry] = (await get("/scans/queue")).items;
+    expect(entry?.status).toBe("unreachable");
+    expect(entry?.detail).toContain("Timeout");
+
+    sources.state.behaviour = {};
+    const retry = await world.editor.post(`${base()}/scans/${entry?.id}/retry`);
+    expect(retry.status).toBe(200);
+    await world.scanWorker.idle();
+    expect(await statusOf(entry?.id ?? "")).toBe("added");
+    expect((await get("/scans/queue")).total).toBe(0);
+  });
+
+  it("still adds the book when only some sources fail", async () => {
+    sources.state.behaviour = { dnb: "timeout" };
+    await scan(MORT);
+    await world.scanWorker.idle();
+    expect((await get("/scans")).items[0]?.status).toBe("added");
+  });
+
+  it("shows the whole collection's queue, but only one's own last scans", async () => {
+    await scan(UNKNOWN_ISBN);
+    await world.owner.post(`${base()}/scans`, { code: FILM_EAN });
+    await world.scanWorker.idle();
+    expect((await get("/scans/queue")).total).toBe(2);
+    expect((await get("/scans")).items).toHaveLength(1);
+  });
+
+  it("starts the last scans empty after a pause of four hours", async () => {
+    const { body } = await scan(MORT);
+    await world.scanWorker.idle();
+    await database.db
+      .update(scans)
+      .set({ createdAt: new Date(Date.now() - 5 * 60 * 60 * 1000) })
+      .where(eq(scans.id, body.id));
+    expect((await get("/scans")).items).toEqual([]);
+  });
+});
+
+describe("resolving the queue", () => {
+  it("'Noch ein Exemplar' adds a copy with the scan's defaults and resolves the entry", async () => {
+    await scan(MORT);
+    await world.scanWorker.idle();
+    const { body } = await scan(MORT, { condition: "like_new" });
+    await world.scanWorker.idle();
+    const res = await world.editor.post(`${base()}/scans/${body.id}/copy`);
+    expect(res.status).toBe(200);
+    const all = await database.db.select().from(copies);
+    expect(all).toHaveLength(2);
+    expect(all.map((c) => c.condition ?? "").sort()).toEqual(["", "like_new"]);
+    expect(await statusOf(body.id)).toBe("resolved");
+    expect((await world.editor.post(`${base()}/scans/${body.id}/copy`)).status).toBe(409);
+  });
+
+  it("discards entries, and nothing else", async () => {
+    const { body } = await scan(UNKNOWN_ISBN);
+    const added = await scan(MORT);
+    await world.scanWorker.idle();
+    expect((await world.editor.post(`${base()}/scans/${body.id}/discard`)).status).toBe(200);
+    expect(await statusOf(body.id)).toBe("discarded");
+    expect((await world.editor.post(`${base()}/scans/${added.body.id}/discard`)).status).toBe(409);
+  });
+
+  it("resolves an entry with the edition that was added by hand", async () => {
+    const { body } = await scan(UNKNOWN_ISBN);
+    await world.scanWorker.idle();
+    const created = await json<{ id: string }>(
+      await world.editor.post(`${base()}/editions`, {
+        edition: { type: "book", title: "By hand", barcode: UNKNOWN_ISBN },
+        copy: {},
+      }),
+    );
+    const res = await world.editor.post(`${base()}/scans/${body.id}/resolve`, {
+      editionId: created.id,
+    });
+    expect(res.status).toBe(200);
+    expect((await get("/scans/queue")).total).toBe(0);
+    expect(await statusOf(body.id)).toBe("resolved");
+  });
+
+  it("does not resolve with an edition of another collection", async () => {
+    const { body } = await scan(UNKNOWN_ISBN);
+    await world.scanWorker.idle();
+    const created = await json<{ id: string }>(
+      await world.owner.post(`/workspaces/${world.other}/editions`, {
+        edition: { type: "book", title: "Elsewhere" },
+        copy: {},
+      }),
+    );
+    const res = await world.editor.post(`${base()}/scans/${body.id}/resolve`, {
+      editionId: created.id,
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it("never reaches a scan of another collection", async () => {
+    const { body } = await scan(UNKNOWN_ISBN);
+    await world.scanWorker.idle();
+    for (const action of ["discard", "retry", "copy", "undo"])
+      expect(
+        (await world.owner.post(`/workspaces/${world.other}/scans/${body.id}/${action}`)).status,
+      ).toBe(404);
+  });
+});
+
+describe("undo", () => {
+  it("removes the copy and the edition this scan created", async () => {
+    const { body } = await scan(LOTR);
+    await world.scanWorker.idle();
+    const res = await world.editor.post(`${base()}/scans/${body.id}/undo`);
+    expect(await json(res)).toEqual({ editionDeleted: true });
+    expect(await countOf(editions)).toBe(0);
+    expect(await countOf(copies)).toBe(0);
+    expect(await statusOf(body.id)).toBe("undone");
+    expect((await world.editor.post(`${base()}/scans/${body.id}/undo`)).status).toBe(409);
+  });
+
+  it("keeps the edition when it has other copies", async () => {
+    const { body } = await scan(LOTR);
+    await world.scanWorker.idle();
+    const [edition] = await database.db.select().from(editions);
+    await world.editor.post(`${base()}/editions/${edition?.id}/copies`, {});
+    const res = await world.editor.post(`${base()}/scans/${body.id}/undo`);
+    expect(await json(res)).toEqual({ editionDeleted: false });
+    expect(await countOf(editions)).toBe(1);
+    expect(await countOf(copies)).toBe(1);
+  });
+});
+
+describe("the worker", () => {
+  /** An EAN-13 with a valid check digit. */
+  const ean = (n: number) => {
+    const body = `978${String(n).padStart(9, "0")}`;
+    const sum = [...body].reduce((s, d, i) => s + Number(d) * (i % 2 === 0 ? 1 : 3), 0);
+    return `${body}${(10 - (sum % 10)) % 10}`;
+  };
+
+  it("loses and duplicates nothing for 50 codes in a row", async () => {
+    const codes: string[] = [];
+    for (let i = 0; i < 50; i++) {
+      codes.push(
+        [LOTR, MORT, HARRY, UNKNOWN_ISBN, FILM_EAN, MORT, LOTR, ean(i + 100), ean(i + 200)][
+          i % 9
+        ] ?? LOTR,
+      );
+    }
+    for (const code of codes) await scan(code);
+    await world.scanWorker.idle();
+
+    const all = await database.db.select().from(scans);
+    expect(all).toHaveLength(50);
+    expect(all.some((s) => s.status === "waiting" || s.status === "processing")).toBe(false);
+    // Each known book exists once with one copy; everything else is in the queue.
+    expect(await countOf(editions)).toBe(3);
+    expect(await countOf(copies)).toBe(3);
+    const added = all.filter((s) => s.status === "added");
+    expect(added).toHaveLength(3);
+    expect(
+      all
+        .filter((s) => s.status !== "added")
+        .every((s) => ["no_data", "exists"].includes(s.status)),
+    ).toBe(true);
+    const books = new Set(codes.filter((c) => [LOTR, MORT, HARRY].includes(c)));
+    expect(books.size).toBe(3);
+    expect(all.filter((s) => s.status === "exists").length).toBe(
+      codes.filter((c) => [LOTR, MORT, HARRY].includes(c)).length - 3,
+    );
+  });
+
+  it("resumes scans a restart interrupted", async () => {
+    const { body } = await scan(MORT);
+    await world.scanWorker.idle();
+    await database.db
+      .update(scans)
+      .set({ status: "processing", editionId: null, copyId: null })
+      .where(eq(scans.id, body.id));
+    await database.db.delete(editions);
+    await world.scanWorker.start();
+    await world.scanWorker.idle();
+    expect(await statusOf(body.id)).toBe("added");
+    await world.scanWorker.stop();
+  });
+
+  it("deletes finished scans after 30 days and keeps open queue entries", async () => {
+    const old = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+    const added = await scan(MORT);
+    const queued = await scan(UNKNOWN_ISBN);
+    await world.scanWorker.idle();
+    await database.db
+      .update(scans)
+      .set({ createdAt: old, finishedAt: old })
+      .where(eq(scans.id, added.body.id));
+    await database.db.update(scans).set({ createdAt: old }).where(eq(scans.id, queued.body.id));
+    await world.scanWorker.start();
+    await world.scanWorker.stop();
+    const left = await database.db.select({ id: scans.id }).from(scans);
+    expect(left.map((s) => s.id)).toEqual([queued.body.id]);
+  });
+
+  it("reads the sources' switches per collection", async () => {
+    await database.db
+      .insert(dataSources)
+      .values({ workspaceId: world.other, source: "dnb", enabled: false });
+    await scan(MORT);
+    await world.scanWorker.idle();
+    expect((await get("/scans")).items[0]?.status).toBe("added");
+  });
+});
+
+describe("data sources", () => {
+  it("tells the capture screen when every source is switched off", async () => {
+    expect(
+      (await json<{ allSourcesDisabled: boolean }>(await world.editor.get(`${base()}/scans`)))
+        .allSourcesDisabled,
+    ).toBe(false);
+    for (const source of ["dnb", "open-library", "google-books"])
+      await world.owner.put(`${base()}/data-sources/${source}`, { enabled: false });
+    expect(
+      (await json<{ allSourcesDisabled: boolean }>(await world.editor.get(`${base()}/scans`)))
+        .allSourcesDisabled,
+    ).toBe(true);
+  });
+});

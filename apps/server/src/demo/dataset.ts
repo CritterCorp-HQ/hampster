@@ -15,8 +15,21 @@ export interface DemoMedia {
   cover?: string;
 }
 
+/** An entry of the queue "Zu klären", one per case (HAM-3). */
+export interface DemoQueueEntry {
+  code: string;
+  status: "no_data" | "exists" | "unreachable";
+  /** For `exists`: the edition (by barcode) the code already belongs to. */
+  existing?: string;
+  condition?: "good";
+  detail?: string;
+  minutesAgo: number;
+}
+
 export interface DemoWorkspace {
   name: string;
+  /** Entries of the capture queue, written as a finished background job would leave them. */
+  queue?: DemoQueueEntry[];
   /** In the order they are added (the last one is the most recently added). */
   media: DemoMedia[];
 }
@@ -426,7 +439,26 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
     owner: { name: "Alex", ...DEMO_LOGIN },
     partner: { name: "Sam", email: "sam@example.com", password: DEMO_LOGIN.password },
     invitation: { email: "oma.ilse@example.com", role: "viewer" },
-    main: { name: "Zuhause", media: shelf(today) },
+    main: {
+      name: "Zuhause",
+      media: shelf(today),
+      queue: [
+        { code: ean("978349228999"), status: "no_data", condition: "good", minutesAgo: 45 },
+        {
+          code: ean("978349228501"),
+          status: "exists",
+          existing: ean("978349228501"),
+          minutesAgo: 30,
+        },
+        {
+          code: ean("978349229001"),
+          status: "unreachable",
+          detail:
+            "dnb: Timeout; open-library: 503 Service Unavailable; google-books: 429 Too Many Requests",
+          minutesAgo: 15,
+        },
+      ],
+    },
     second: {
       name: "Ferienhaus",
       media: [
