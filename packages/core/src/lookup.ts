@@ -21,14 +21,17 @@ export const MUSIC_SOURCES = ["musicbrainz", "discogs"] as const;
 export const SOURCES_WITH_CREDENTIALS = [
   "discogs",
 ] as const satisfies readonly (typeof MUSIC_SOURCES)[number][];
+/** The sources of film data (HAM-4): a barcode API, later TMDb. */
+export const FILM_SOURCES = ["upcitemdb"] as const;
 /** Every source, in the order the settings show them. */
-export const SOURCE_IDS = [...BOOK_SOURCES, ...MUSIC_SOURCES] as const;
+export const SOURCE_IDS = [...BOOK_SOURCES, ...MUSIC_SOURCES, ...FILM_SOURCES] as const;
 export type SourceId = (typeof SOURCE_IDS)[number];
 
 /** The media type each source's data is about; a lookup of that type asks exactly these. */
 export const SOURCES_OF_TYPE = {
   book: BOOK_SOURCES,
   music: MUSIC_SOURCES,
+  film: FILM_SOURCES,
 } as const satisfies Partial<Record<MediaType, readonly SourceId[]>>;
 /** The types that have sources, in the order the capture screen offers them. */
 export type SourcedType = keyof typeof SOURCES_OF_TYPE;
@@ -54,6 +57,10 @@ export interface SourceValues {
   catalogueNumber: string | null;
   country: string | null;
   discs: number | null;
+  /** Films: the edition ("Steelbook", "Director's Cut"), the running time in minutes, the FSK. */
+  editionName: string | null;
+  runningTime: number | null;
+  ageRating: string | null;
 }
 
 /** `SourceValues` as it travels between the lookup, the form and the snapshot. */
@@ -72,6 +79,9 @@ export const sourceValuesSchema = z.object({
   catalogueNumber: z.string().max(200).nullable().optional(),
   country: z.string().max(200).nullable().optional(),
   discs: z.number().int().min(1).max(1000).nullable().optional(),
+  editionName: z.string().max(200).nullable().optional(),
+  runningTime: z.number().int().min(1).max(10_000).nullable().optional(),
+  ageRating: z.string().max(10).nullable().optional(),
 });
 
 export const VALUE_FIELDS = [
@@ -86,6 +96,9 @@ export const VALUE_FIELDS = [
   "catalogueNumber",
   "country",
   "discs",
+  "editionName",
+  "runningTime",
+  "ageRating",
 ] as const satisfies readonly (keyof SourceValues)[];
 export type ValueField = (typeof VALUE_FIELDS)[number];
 
@@ -101,6 +114,9 @@ export const emptyValues = (): SourceValues => ({
   catalogueNumber: null,
   country: null,
   discs: null,
+  editionName: null,
+  runningTime: null,
+  ageRating: null,
 });
 
 const isEmpty = (value: SourceValues[ValueField]) =>
@@ -236,7 +252,7 @@ export function sourcePriority(german: boolean): SourceId[] {
   const books: SourceId[] = german
     ? ["dnb", "open-library", "google-books"]
     : ["open-library", "google-books", "dnb"];
-  return [...books, ...MUSIC_SOURCES];
+  return [...books, ...MUSIC_SOURCES, ...FILM_SOURCES];
 }
 
 /** Per field, the first non-empty value of the sources in priority order. */
@@ -273,7 +289,8 @@ export function valuesOfEdition(edition: {
   format: string | null;
   details: Record<string, unknown>;
 }): SourceValues {
-  const { pages, catalogueNumber, country, discs } = edition.details;
+  const { pages, catalogueNumber, country, discs, editionName, runningTime, ageRating } =
+    edition.details;
   return {
     title: edition.title,
     subtitle: edition.subtitle,
@@ -286,6 +303,9 @@ export function valuesOfEdition(edition: {
     catalogueNumber: typeof catalogueNumber === "string" ? catalogueNumber : null,
     country: typeof country === "string" ? country : null,
     discs: typeof discs === "number" ? discs : null,
+    editionName: typeof editionName === "string" ? editionName : null,
+    runningTime: typeof runningTime === "number" ? runningTime : null,
+    ageRating: typeof ageRating === "string" ? ageRating : null,
   };
 }
 
@@ -296,6 +316,13 @@ export function detailsOfValues(type: MediaType, values: SourceValues): Record<s
     return {
       catalogueNumber: values.catalogueNumber,
       country: values.country,
+      discs: values.discs,
+    };
+  if (type === "film")
+    return {
+      editionName: values.editionName,
+      runningTime: values.runningTime,
+      ageRating: values.ageRating,
       discs: values.discs,
     };
   return {};

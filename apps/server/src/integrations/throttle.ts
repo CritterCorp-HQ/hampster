@@ -36,6 +36,8 @@ export function createThrottle(
 /** MusicBrainz allows about one request a second, Discogs 60 a minute. */
 export const throttles = {
   musicbrainz: createThrottle(1000),
+  /** UPCitemdb's trial allows 15 requests per 30 s (and 100 a day) per IP. */
+  upcitemdb: createThrottle(2000),
   /** Discogs allows 60 requests a minute with a token. */
   discogs: createThrottle(1000),
 };

@@ -90,6 +90,11 @@ HAM-2, for books by ISBN; the decisions are in
 - **Enriching records by hand:** "Daten aktualisieren" also works for records without barcode and
   snapshot: it opens the search, prefilled with artist / title and catalogue number, and picking
   a candidate leads to the usual comparison dialog (ADR 0105).
+- **Films (HAM-4):** an EAN that is no ISBN is also asked at
+  [UPCitemdb](../integrations/upcitemdb.md), whose retail title is cleaned into title, format
+  (DVD, Blu-ray, 4K), discs and edition name ([ADR 0109](../adr/0109-film-data-from-a-barcode-api-and-tmdb.md));
+  the cover is the retailer image. The lookup type "Film" takes any retail title. When a record
+  and a film source both answer, the candidates (with their family) are listed to pick from.
 - **Attribution:** the edition page permanently shows "Daten von … · abgerufen am …".
 - **Settings** ("Datenquellen", owners): each source on or off (default on) with its last success
   and last error (green, yellow, red). Disabled sources are not asked.

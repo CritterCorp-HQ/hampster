@@ -1,0 +1,14 @@
+{
+  "code": "OK",
+  "total": 1,
+  "offset": 0,
+  "items": [
+    {
+      "ean": "4042564196405",
+      "title": "Blu-ray - Stan & Ollie (+ DVD) (Limited 3-Disc Collector's Edition)",
+      "category": "Media > DVDs & Movies > Blu-ray",
+      "brand": "",
+      "images": ["https://m.media-amazon.com/images/I/cover.jpg"]
+    }
+  ]
+}

@@ -394,6 +394,7 @@ export const de = {
       hint: "Automatisch: ISBN zu den Büchern, jeder andere Code zu den Tonträgern.",
       auto: "Automatisch",
       book: "Buch",
+      film: "Film",
       music: "Musik",
     },
     status: {
@@ -589,6 +590,7 @@ export const de = {
     "google-books": "Google Books",
     musicbrainz: "MusicBrainz",
     discogs: "Discogs",
+    upcitemdb: "UPCitemdb",
   },
   attribution: "Daten von {{sources}} · abgerufen am {{date}}",
   refresh: {

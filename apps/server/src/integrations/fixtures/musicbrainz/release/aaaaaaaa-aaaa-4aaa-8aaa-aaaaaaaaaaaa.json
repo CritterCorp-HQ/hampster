@@ -1,0 +1,30 @@
+{
+  "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  "title": "Doppelt Live",
+  "date": "2008",
+  "country": "DE",
+  "artist-credit": [
+    {
+      "name": "Duo",
+      "artist": {
+        "name": "Duo"
+      }
+    }
+  ],
+  "label-info": [
+    {
+      "catalog-number": "DL 1",
+      "label": {
+        "name": "Label B"
+      }
+    }
+  ],
+  "media": [
+    {
+      "format": "DVD-Video"
+    }
+  ],
+  "release-group": {
+    "primary-type": "Album"
+  }
+}

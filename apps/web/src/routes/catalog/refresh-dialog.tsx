@@ -41,7 +41,10 @@ const FIELD_LABEL = {
   format: "edition.format",
   catalogueNumber: "edition.catalogueNumber",
   country: "edition.country",
-  discs: "edition.discsMusic",
+  discs: "edition.discs",
+  editionName: "edition.editionName",
+  runningTime: "edition.runningTime",
+  ageRating: "edition.ageRating",
 } as const;
 
 export function RefreshButton({

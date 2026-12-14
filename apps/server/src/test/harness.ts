@@ -156,6 +156,7 @@ export function createTestApp(
   // The request rate of the real sources is tested on its own (throttle.test.ts).
   throttles.musicbrainz.setInterval(0);
   throttles.discogs.setInterval(0);
+  throttles.upcitemdb.setInterval(0);
   const scanWorker = createScanWorker({ db, fetch, secrets });
   const app = createApp({
     db,

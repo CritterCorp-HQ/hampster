@@ -327,7 +327,12 @@ export function captureRoutes({
             return c.json({ editionId: owned.owned.editionId, status: "resolved" as const });
           }
 
-          const located = await lookup.locateById(scan.workspaceId, scan.code, picked.ids);
+          const located = await lookup.locateById(
+            scan.workspaceId,
+            scan.code,
+            picked.ids,
+            picked.type ?? "music",
+          );
           if (located.kind !== "found") return c.json({ error: "unreachable" as const }, 503);
           const added = await addEditionFromResult({
             db,
