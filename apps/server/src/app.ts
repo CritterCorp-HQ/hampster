@@ -1,4 +1,4 @@
-import { CHANNELS, type UpdaterStatus } from "@app-template/updater";
+import { CHANNELS, type UpdaterStatus } from "@hampster/updater";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { APIError } from "better-auth/api";
 import { count, eq, sql } from "drizzle-orm";

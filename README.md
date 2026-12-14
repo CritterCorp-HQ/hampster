@@ -1,6 +1,6 @@
 <img src="apps/web/public/logo.svg" alt="" width="128" align="right">
 
-# App Template
+# Hampster
 
 A self-hosted web app for you and the people you share it with: accounts with two-factor
 authentication, shared workspaces with roles and invitations, one Docker deployment that updates
@@ -14,7 +14,7 @@ how we work: [development.md](docs/development.md#workflow).
 
 ## Quick start (Docker)
 
-Images are published to `ghcr.io/frdnspnzr/app-template`: `latest` (stable releases), `beta`,
+Images are published to `ghcr.io/frdnspnzr/hampster`: `latest` (stable releases), `beta`,
 `edge` (every commit on `main`). Pick the channel on the System page. Every image is signed by CI
 (Sigstore), and the updater only installs signed ones.
 

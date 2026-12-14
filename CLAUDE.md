@@ -1,4 +1,4 @@
-# App Template
+# Hampster
 
 Self-hosted web app on the shared platform (accounts, 2FA, workspaces with roles and invitations,
 self-updating Docker deployment with signed images). <!-- Replace with one sentence on what this app does. -->
@@ -11,7 +11,7 @@ Start with `docs/vision.md` (hard requirements), `docs/architecture.md` and `doc
 - `pnpm demo` — complete instance with demo data per worktree, no Docker (`--reset` reseeds);
   for UI work and screenshots see `docs/agents/ui-review.md`
 - `pnpm dev` — server :3000 + web :5173 (needs a PostgreSQL, `pnpm db:up` with Docker, and `.env`)
-- `pnpm --filter @app-template/server db:generate --name <name>` after editing `apps/server/src/db/schema.ts`
+- `pnpm --filter @hampster/server db:generate --name <name>` after editing `apps/server/src/db/schema.ts`
 
 pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different version).
 
@@ -50,7 +50,7 @@ pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different v
 
 Work items live in the owner's Leeroy, area **`<KEY>`** (identifiers `<KEY>-42`; set when the app is
 created, see `docs/template.md`), via the `leeroy` MCP server. Leeroy has no comments yet: notes go
-into the description. Pull requests stay on GitHub (`Frdnspnzr/app-template`, via `gh`). See
+into the description. Pull requests stay on GitHub (`Frdnspnzr/hampster`, via `gh`). See
 `docs/agents/issue-tracker.md`.
 
 ### Domain docs

@@ -1,4 +1,4 @@
-import { deriveUpdaterToken } from "@app-template/updater";
+import { deriveUpdaterToken } from "@hampster/updater";
 import { serve } from "@hono/node-server";
 import pino from "pino";
 import { createApp } from "./app.ts";
@@ -49,7 +49,7 @@ const app = createApp({
   log,
 });
 const server = serve({ fetch: app.fetch, port: config.PORT }, ({ port }) => {
-  log.info({ port, url: config.APP_URL, version: config.APP_VERSION }, "App Template is listening");
+  log.info({ port, url: config.APP_URL, version: config.APP_VERSION }, "Hampster is listening");
 });
 
 async function shutdown(signal: string) {
