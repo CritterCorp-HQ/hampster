@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   Group,
+  Image,
   PasswordInput,
   Stack,
   Switch,
@@ -79,6 +80,14 @@ export function DataSourcesCard({ workspaceId }: { workspaceId: string }) {
                     {t(`sources.${source.id}`)}
                   </Badge>
                 </Group>
+                {source.id === "tmdb" && (
+                  <Group gap="xs" wrap="nowrap" align="center">
+                    <Image src="/tmdb-logo.svg" alt="TMDb" h={10} w="auto" />
+                    <Text size="xs" c="dimmed">
+                      {t("dataSources.tmdbNotice")}
+                    </Text>
+                  </Group>
+                )}
                 {!success && !failure && (
                   <Text size="xs" c="dimmed">
                     {t("dataSources.never")}

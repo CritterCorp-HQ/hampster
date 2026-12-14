@@ -17,6 +17,7 @@ import {
 import { eq } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
 import { dataSources, editionSnapshots, editions } from "../db/schema.ts";
+import { matchTmdb, mergeFilm, tmdbById, withTmdb } from "../integrations/film.ts";
 import {
   type LookupResult,
   lookupByCode,
@@ -32,6 +33,7 @@ import {
   settleOutcomes,
 } from "../integrations/music.ts";
 import type { ReleaseQuery } from "../integrations/musicbrainz.ts";
+import { tmdb } from "../integrations/tmdb.ts";
 import { SourceError } from "../integrations/types.ts";
 import type { SecretBox } from "../lib/secret-box.ts";
 import type { SnapshotInput } from "./lookup-routes.ts";
@@ -64,6 +66,8 @@ export type Located =
       /** How many releases there were; the list is cut at `MAX_SCAN_CANDIDATES`. */
       total: number;
       outcomes: SourceOutcome[];
+      /** Films: what the retail title alone gives, for "Keiner davon". */
+      base?: LookupResult;
     };
 
 const needsCredentials = (id: SourceId) =>
@@ -212,7 +216,14 @@ export function lookupService({
     const enabled = await enabledSources(workspaceId, family);
     if (enabled.length === 0) return { kind: "none", type: family, outcomes: [], noSources: true };
 
-    if (family === "book" || family === "film") {
+    if (family === "film") {
+      const base = await ask(workspaceId, code, family, auto);
+      if (!base.outcomes.some((o) => o.status === "ok"))
+        return { kind: "none", type: family, outcomes: base.outcomes, noSources: false };
+      return completeFilm(workspaceId, base);
+    }
+
+    if (family === "book") {
       const result = await ask(workspaceId, code, family, auto);
       return result.outcomes.some((o) => o.status === "ok")
         ? { kind: "found", type: family, result }
@@ -262,6 +273,13 @@ export function lookupService({
     type: SourcedType = "music",
   ): Promise<Located> {
     // Films and books are looked up by their code; a picked one asks again.
+    if (type === "film") {
+      if (!code) return none(type);
+      const base = await ask(workspaceId, code, "film", false);
+      if (!base.outcomes.some((o) => o.status === "ok"))
+        return { kind: "none", type, outcomes: base.outcomes, noSources: false };
+      return completeFilm(workspaceId, base, ids.tmdb);
+    }
     if (type !== "music") return code ? locateFamily(workspaceId, code, type, false) : none(type);
     const enabled = await enabledSources(workspaceId, type);
     if (enabled.length === 0) return { kind: "none", type, outcomes: [], noSources: true };
@@ -294,6 +312,46 @@ export function lookupService({
       releaseIds: result.releaseIds,
     };
   };
+
+  /**
+   * Asks TMDb with the cleaned retail title (or for a known ID) and merges what it adds. One
+   * film matches: found. Several: the person picks, "Keiner davon" keeps the retail title's
+   * values. No key, no match or a failing TMDb: the edition comes from the retail title alone.
+   */
+  async function completeFilm(
+    workspaceId: string,
+    base: LookupResult,
+    tmdbId?: string,
+  ): Promise<Located> {
+    const found = (result: LookupResult): Located => ({ kind: "found", type: "film", result });
+    const enabled = await enabledSources(workspaceId, "film");
+    const token = (await tokens(workspaceId)).tmdb;
+    const title = base.values.title;
+    if (!enabled.includes("tmdb") || !token || (!tmdbId && !title)) return found(base);
+
+    const match = tmdbId
+      ? await tmdbById({ id: tmdbId, token, fetch })
+      : await matchTmdb({ title: title as string, token, fetch });
+    await record(workspaceId, [match.outcome]);
+    const [first, ...more] = match.films;
+    if (!first) return found({ ...base, outcomes: [...base.outcomes, match.outcome] });
+    if (more.length === 0)
+      return found(await withTmdb({ base, film: first, outcome: match.outcome, fetch }));
+
+    return {
+      kind: "ambiguous",
+      type: "film",
+      candidates: match.films.slice(0, MAX_SCAN_CANDIDATES).map((film) => ({
+        type: "film" as const,
+        ids: { tmdb: film.id },
+        values: mergeFilm(base.values, film),
+        coverUrl: film.posterUrl,
+      })),
+      total: match.films.length,
+      outcomes: [...base.outcomes, match.outcome],
+      base,
+    };
+  }
 
   const none = (type: SourcedType): Located => ({
     kind: "none",
@@ -334,7 +392,10 @@ export function lookupService({
       .where(eq(editions.workspaceId, workspaceId));
     return candidates.map((candidate) => {
       const owned = rows.find((row) =>
-        Object.entries(candidate.ids).some(([source, id]) => row.releaseIds[source] === id),
+        // TMDb's ID names the film, not this release: it doesn't make a candidate "owned".
+        Object.entries(candidate.ids).some(
+          ([source, id]) => source !== "tmdb" && row.releaseIds[source] === id,
+        ),
       );
       return {
         ...candidate,
@@ -348,9 +409,9 @@ export function lookupService({
     id: SourceId,
     token: string,
   ): Promise<"ok" | "invalid" | "unreachable"> {
-    const source = MUSIC[id as keyof typeof MUSIC];
+    const check = id === "tmdb" ? tmdb.check : MUSIC[id as keyof typeof MUSIC]?.check;
     try {
-      await source?.check?.({ fetch, timeoutMs: SOURCE_TIMEOUT_MS, token });
+      await check?.({ fetch, timeoutMs: SOURCE_TIMEOUT_MS, token });
       return "ok";
     } catch (error) {
       const message = error instanceof SourceError ? error.message : "";

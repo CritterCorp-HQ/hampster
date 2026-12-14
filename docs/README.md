@@ -18,6 +18,7 @@
 | [integrations/musicbrainz.md](integrations/musicbrainz.md)   | Record data and covers from MusicBrainz                                      |
 | [integrations/discogs.md](integrations/discogs.md)           | Record data from Discogs (optional, token)                                   |
 | [integrations/upcitemdb.md](integrations/upcitemdb.md)       | Film release data from UPCitemdb (EAN to retail title)                       |
+| [integrations/tmdb.md](integrations/tmdb.md)                 | Film data from TMDb (key, matching, attribution)                             |
 
 The app's own domain gets its documents under `domain/` (model, rules, screens) and
 `integrations/` (one per external service), linked here.

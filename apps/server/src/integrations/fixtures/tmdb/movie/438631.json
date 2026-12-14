@@ -1,0 +1,43 @@
+{
+  "id": 438631,
+  "title": "Dune",
+  "original_title": "Dune",
+  "release_date": "2021-09-15",
+  "runtime": 155,
+  "poster_path": "/p438631.jpg",
+  "credits": {
+    "crew": [
+      {
+        "job": "Producer",
+        "name": "Someone"
+      },
+      {
+        "job": "Director",
+        "name": "Denis Villeneuve"
+      }
+    ]
+  },
+  "release_dates": {
+    "results": [
+      {
+        "iso_3166_1": "US",
+        "release_dates": [
+          {
+            "certification": "PG",
+            "type": 3
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "DE",
+        "release_dates": [
+          {
+            "certification": "12",
+            "type": 3,
+            "release_date": "2021-09-15T00:00:00.000Z"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -463,6 +463,7 @@ describe("source settings", () => {
       ["musicbrainz", true],
       ["discogs", true],
       ["upcitemdb", true],
+      ["tmdb", true],
     ]);
     await world.owner.put(`/workspaces/${world.home}/data-sources/google-books`, {
       enabled: false,

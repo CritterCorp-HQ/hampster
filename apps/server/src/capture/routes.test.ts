@@ -8,7 +8,7 @@ import {
   editions,
   scans,
 } from "../db/schema.ts";
-import { createFakeSources, GOOD_TOKEN } from "../test/fake-sources.ts";
+import { createFakeSources, GOOD_TMDB_KEY, GOOD_TOKEN } from "../test/fake-sources.ts";
 import { createTestDatabase } from "../test/harness.ts";
 import { createWorld, json, type World } from "../test/world.ts";
 
@@ -358,6 +358,7 @@ describe("data sources", () => {
       "musicbrainz",
       "discogs",
       "upcitemdb",
+      "tmdb",
     ])
       await world.owner.put(`${base()}/data-sources/${source}`, { enabled: false });
     expect(
@@ -876,5 +877,163 @@ describe("films", () => {
     );
     expect(preview.status).toBe("differences");
     expect(preview.differences.map((d) => d.field)).toEqual(["title"]);
+  });
+});
+
+describe("TMDb", () => {
+  const STAN_AND_OLLIE = "4042564196405";
+  const MAD_MAX = "5051890288202";
+  const DUNE = "4011222330062";
+  const credentials = () => `${base()}/data-sources/tmdb/credentials`;
+  const connect = () =>
+    world.owner.put(credentials(), { key: GOOD_TMDB_KEY, token: GOOD_TMDB_KEY });
+  const tmdbRequests = () =>
+    sources.state.requests.filter((h) => h === "api.themoviedb.org").length;
+  const added = async () => {
+    const [item] = (await get("/scans")).items;
+    expect(item?.status).toBe("added");
+    const [edition] = await database.db
+      .select()
+      .from(editions)
+      .where(eq(editions.id, item?.editionId ?? ""));
+    return edition;
+  };
+
+  it("is not asked without a key, and says so", async () => {
+    await scan(STAN_AND_OLLIE);
+    await world.scanWorker.idle();
+    expect(tmdbRequests()).toBe(0);
+    expect((await added())?.details).toMatchObject({ runningTime: null });
+    const list = await json<{ sources: { id: string; configured: boolean }[] }>(
+      await world.owner.get(`${base()}/data-sources`),
+    );
+    expect(list.sources.find((s) => s.id === "tmdb")?.configured).toBe(false);
+  });
+
+  it("checks, stores and masks a key, and never returns it", async () => {
+    expect((await world.owner.put(credentials(), { token: "wrong" })).status).toBe(400);
+    expect((await world.editor.put(credentials(), { token: GOOD_TMDB_KEY })).status).toBe(403);
+    const saved = await world.owner.put(credentials(), { token: GOOD_TMDB_KEY });
+    expect(saved.status).toBe(200);
+    expect(await saved.text()).not.toContain(GOOD_TMDB_KEY);
+    expect((await world.owner.delete(credentials())).status).toBe(200);
+    void connect;
+  });
+
+  it("adds director, running time, FSK and the German release year to the retail title", async () => {
+    await world.owner.put(credentials(), { token: GOOD_TMDB_KEY });
+    await scan(STAN_AND_OLLIE);
+    await world.scanWorker.idle();
+    const edition = await added();
+    expect(edition).toMatchObject({
+      type: "film",
+      title: "Stan & Ollie",
+      format: "bluray",
+      year: 2019,
+      creators: [{ name: "Jon S. Baird", role: "director" }],
+    });
+    expect(edition?.details).toMatchObject({
+      editionName: "Limited Collector's Edition",
+      discs: 3,
+      runningTime: 98,
+      ageRating: "6",
+    });
+    const [snapshot] = await database.db.select().from(editionSnapshots);
+    expect(snapshot?.releaseIds).toEqual({ tmdb: "429" });
+    expect(snapshot?.sources).toEqual(expect.arrayContaining(["upcitemdb", "tmdb"]));
+    // TMDb's raw response is not kept; the barcode API's is.
+    expect(Object.keys(snapshot?.raw ?? {})).toEqual(["upcitemdb"]);
+    // The retailer image came first.
+    expect(sources.state.requests).not.toContain("image.tmdb.org");
+  });
+
+  it("still creates the film from the retail title when TMDb knows no such title or fails", async () => {
+    await world.owner.put(credentials(), { token: GOOD_TMDB_KEY });
+    await scan(MAD_MAX);
+    await world.scanWorker.idle();
+    expect(await added()).toMatchObject({ title: "Mad Max: Fury Road", format: "bluray" });
+
+    sources.state.behaviour = { tmdb: "429" };
+    await scan(STAN_AND_OLLIE);
+    await world.scanWorker.idle();
+    expect((await get("/scans")).items[0]?.status).toBe("added");
+    const list = await json<{ sources: { id: string; lastError: string | null }[] }>(
+      await world.owner.get(`${base()}/data-sources`),
+    );
+    expect(list.sources.find((s) => s.id === "tmdb")?.lastError).toContain("429");
+  });
+
+  it("lists the films that match the title and creates the picked one", async () => {
+    await world.owner.put(credentials(), { token: GOOD_TMDB_KEY });
+    await scan(DUNE);
+    await world.scanWorker.idle();
+    const [entry] = (await get("/scans/queue")).items as unknown as {
+      id: string;
+      status: string;
+      candidates: {
+        items: { type: string; ids: Record<string, string>; values: { year: number } }[];
+      };
+    }[];
+    expect(entry?.status).toBe("ambiguous");
+    expect(entry?.candidates.items.map((c) => c.ids.tmdb)).toEqual(["841", "438631"]);
+    expect(await countOf(editions)).toBe(0);
+
+    const picked = await world.editor.post(`${base()}/scans/${entry?.id}/pick`, { index: 1 });
+    expect(picked.status).toBe(200);
+    const [edition] = await database.db.select().from(editions);
+    expect(edition).toMatchObject({
+      title: "Dune",
+      format: "dvd",
+      creators: [{ name: "Denis Villeneuve", role: "director" }],
+    });
+    expect((await database.db.select().from(editionSnapshots))[0]?.releaseIds).toEqual({
+      tmdb: "438631",
+    });
+  });
+
+  it("keeps the retail title's values in the form while the candidates are listed", async () => {
+    await world.owner.put(credentials(), { token: GOOD_TMDB_KEY });
+    const body = await json<{
+      status: string;
+      candidates: unknown[];
+      base: { values: { title: string; format: string }; snapshot: { sources: string[] } } | null;
+    }>(await world.editor.post(`${base()}/lookup`, { code: DUNE, type: "film" }));
+    expect(body.status).toBe("ambiguous");
+    expect(body.candidates).toHaveLength(2);
+    expect(body.base?.values).toMatchObject({ title: "Dune", format: "dvd" });
+    expect(body.base?.snapshot.sources).toEqual(["upcitemdb"]);
+  });
+
+  it("does not take a TMDb ID for 'already in the collection'", async () => {
+    await world.owner.put(credentials(), { token: GOOD_TMDB_KEY });
+    await scan(STAN_AND_OLLIE);
+    await world.scanWorker.idle();
+    const found = await json<{ candidates: { owned: unknown }[] }>(
+      await world.editor.post(`${base()}/lookup`, { code: DUNE, type: "film" }),
+    );
+    expect(found.candidates.map((c) => c.owned)).toEqual([null, null]);
+    const owned = await json<{ candidates: { owned: unknown }[] }>(
+      await world.editor.post(`${base()}/lookup/search`, { text: "Nobody Nothing" }),
+    );
+    expect(owned.candidates).toEqual([]);
+  });
+
+  it("refreshes a film by its TMDb ID, without searching by title", async () => {
+    await world.owner.put(credentials(), { token: GOOD_TMDB_KEY });
+    await scan(STAN_AND_OLLIE);
+    await world.scanWorker.idle();
+    const [item] = (await get("/scans")).items;
+    await database.db
+      .update(editions)
+      .set({ details: { runningTime: 90 } })
+      .where(eq(editions.id, item?.editionId ?? ""));
+    sources.state.requests = [];
+    const preview = await json<{ status: string; differences: { field: string }[] }>(
+      await world.editor.post(`${base()}/editions/${item?.editionId}/refresh`),
+    );
+    expect(preview.status).toBe("differences");
+    expect(preview.differences.map((d) => d.field)).toContain("runningTime");
+    // The film by ID: one request, no title search.
+    expect(tmdbRequests()).toBe(1);
   });
 });

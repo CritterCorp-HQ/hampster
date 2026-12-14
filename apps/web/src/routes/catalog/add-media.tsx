@@ -131,6 +131,18 @@ export function AddMediaPage() {
     }
     if (result.status === "ambiguous") {
       setCandidates(result);
+      // Films: the retail title's values fill the form meanwhile; "Keiner davon" keeps them.
+      const base = result.base;
+      if (base) {
+        setEdition(draftFromLookup(base.values, result.barcode ?? "", result.type));
+        const file = base.cover ? coverFile(base.cover.data) : null;
+        setCover(file);
+        if (file && base.cover) setSourceCover({ file, hash: base.cover.hash });
+        setSnapshot(base.snapshot);
+        setNotice({ found: true, outcomes: base.outcomes, unsupported: false });
+        setErrors({});
+        setRound((n) => n + 1);
+      }
       return;
     }
     const isbn = Boolean(result.barcode?.startsWith("978") || result.barcode?.startsWith("979"));
@@ -279,9 +291,26 @@ export function AddMediaPage() {
                 pickLabel={t("candidates.pick")}
                 onPick={async (index) => {
                   const ids = candidates.candidates[index]?.ids as Record<string, string>;
-                  onLookup(await lookupRelease(workspaceId, candidates.barcode, ids));
+                  onLookup(
+                    await lookupRelease(
+                      workspaceId,
+                      candidates.barcode,
+                      ids,
+                      candidates.type === "film" ? "film" : "music",
+                    ),
+                  );
                 }}
               />
+              {candidates.base && (
+                <Button
+                  variant="subtle"
+                  size="compact-sm"
+                  style={{ alignSelf: "flex-start" }}
+                  onClick={() => setCandidates(null)}
+                >
+                  {t("candidates.none")}
+                </Button>
+              )}
             </Stack>
           )}
           {existing && fromLookup && (

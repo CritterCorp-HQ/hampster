@@ -18,7 +18,8 @@ import { openLibrary } from "./open-library.ts";
 import { type BookSource, SourceError, type SourceResult } from "./types.ts";
 import { upcitemdb } from "./upcitemdb.ts";
 
-type CodeSourceId = (typeof SOURCES_OF_TYPE)["book" | "film"][number];
+/** Not TMDb: it is asked with a title, after the barcode API (`film.ts`). */
+type CodeSourceId = Exclude<(typeof SOURCES_OF_TYPE)["book" | "film"][number], "tmdb">;
 
 /** The sources that are asked with the code alone (books by ISBN, films by EAN). */
 export const SOURCES: Record<CodeSourceId, BookSource> = {
@@ -69,7 +70,9 @@ export async function lookupByCode({
   fetch: typeof globalThis.fetch;
   timeoutMs?: number;
 }): Promise<LookupResult> {
-  const sources = SOURCES_OF_TYPE[family].filter((id) => enabled.includes(id));
+  const sources = SOURCES_OF_TYPE[family].filter(
+    (id): id is CodeSourceId => id in SOURCES && enabled.includes(id),
+  );
 
   const settled = await Promise.all(
     sources.map(async (id) => {

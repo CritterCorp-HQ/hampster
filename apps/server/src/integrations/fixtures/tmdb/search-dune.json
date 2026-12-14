@@ -1,0 +1,27 @@
+{
+  "page": 1,
+  "results": [
+    {
+      "id": 841,
+      "title": "Dune",
+      "original_title": "Dune",
+      "release_date": "1984-12-14",
+      "poster_path": "/p841.jpg"
+    },
+    {
+      "id": 438631,
+      "title": "Dune",
+      "original_title": "Dune",
+      "release_date": "2021-09-15",
+      "poster_path": "/p438631.jpg"
+    },
+    {
+      "id": 9999,
+      "title": "Dune: Part Two",
+      "original_title": "Dune: Part Two",
+      "release_date": "2024-02-27",
+      "poster_path": "/p9999.jpg"
+    }
+  ],
+  "total_results": 3
+}

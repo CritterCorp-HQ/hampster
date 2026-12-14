@@ -15,3 +15,5 @@ Responses of the three sources, as the integrations' tests replay them (no netwo
 - `upcitemdb/*.json`: hand-written in the documented format; the titles of the two real German
   Blu-rays (`4042564196405`, `5051890288202`) are as UPCitemdb lists them, the others are made up
   (`4011222330048`: a CD, `…55`: a concert DVD that MusicBrainz knows too).
+- `tmdb/*.json`: hand-written in the documented format (search, `movie/<id>.json` with credits and
+  German release dates); `Dune` has two exact title matches (1984 and 2021), `Stan & Ollie` one.
