@@ -16,6 +16,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import type { LookupService, ScanCandidate } from "../catalog/lookup-service.ts";
+import { insertCopy } from "../catalog/wishes.ts";
 import type { Database } from "../db/client.ts";
 import { copies, dataSources, editionCovers, editions, scans, users } from "../db/schema.ts";
 import { isUuid } from "../lib/uuid.ts";
@@ -121,10 +122,11 @@ export function captureRoutes({
         .where(and(eq(scans.id, scan.id), inArray(scans.status, ["exists", "ambiguous"])))
         .returning({ id: scans.id });
       if (!marked) return null;
-      const [copy] = await tx
-        .insert(copies)
-        .values({ editionId: edition.id, condition: scan.condition, acquiredOn: scan.acquiredOn })
-        .returning({ id: copies.id });
+      // A wished-for edition is owned with its first copy (HAM-6).
+      const copy = await insertCopy(tx, edition.id, {
+        condition: scan.condition,
+        acquiredOn: scan.acquiredOn,
+      });
       await tx
         .update(scans)
         .set({ copyId: copy?.id ?? null })

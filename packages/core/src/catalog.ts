@@ -290,6 +290,27 @@ export const copyInputSchema = z.object({
 export type CopyInput = z.input<typeof copyInputSchema>;
 export type Copy = z.output<typeof copyInputSchema>;
 
+export const WISH_PRIORITIES = ["high", "normal", "low"] as const;
+export type WishPriority = (typeof WISH_PRIORITIES)[number];
+export const DEFAULT_WISH_PRIORITY: WishPriority = "normal";
+
+/** What a wish adds to an edition (HAM-6): how much it is wanted, a note, and who wants it. */
+export const wishInputSchema = z.object({
+  priority: z
+    .enum(WISH_PRIORITIES)
+    .nullish()
+    .transform((value) => value ?? DEFAULT_WISH_PRIORITY),
+  note: optionalNote,
+  /** A member of the collection; checked by the server. */
+  wantedBy: z
+    .string()
+    .max(64)
+    .nullish()
+    .transform((value) => value || null),
+});
+export type WishInput = z.input<typeof wishInputSchema>;
+export type Wish = z.output<typeof wishInputSchema>;
+
 /** ISO 4217 codes `Intl` knows. */
 export function isCurrency(code: string): boolean {
   return /^[A-Z]{3}$/.test(code) && Intl.supportedValuesOf("currency").includes(code);

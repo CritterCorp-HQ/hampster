@@ -1,5 +1,5 @@
 /** Queries, mutations and helpers of the catalogue screens (docs/domain/catalog.md). */
-import type { Copy, Edition } from "@hampster/core";
+import type { Copy, Edition, Wish, WishPriority } from "@hampster/core";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api.ts";
 
@@ -54,6 +54,7 @@ async function failure(res: Response): Promise<never> {
 export const mediaKey = (workspaceId: string) => ["workspaces", workspaceId, "media"] as const;
 export const editionKey = (workspaceId: string, editionId: string) =>
   ["workspaces", workspaceId, "editions", editionId] as const;
+export const wishesKey = (workspaceId: string) => ["workspaces", workspaceId, "wishes"] as const;
 export const settingsKey = (workspaceId: string) =>
   ["workspaces", workspaceId, "collection-settings"] as const;
 
@@ -77,6 +78,61 @@ export const mediaQuery = (workspaceId: string, search: MediaSearch) =>
     placeholderData: (previous) => previous,
   });
 
+/** The wishlist's state in the URL: the media list's, plus the priority and who wants it. */
+export interface WishSearch extends MediaSearch {
+  priority?: WishPriority | undefined;
+  wantedBy?: string | undefined;
+}
+
+export const WISH_SORTS = MEDIA_SORTS;
+
+export function parseWishSearch(search: Record<string, unknown>): WishSearch {
+  const result: WishSearch = parseMediaSearch(search);
+  const priority = (["high", "normal", "low"] as const).find((p) => p === search.priority);
+  if (priority) result.priority = priority;
+  if (typeof search.wantedBy === "string" && search.wantedBy !== "")
+    result.wantedBy = search.wantedBy;
+  return result;
+}
+
+export const wishesQuery = (workspaceId: string, search: WishSearch) =>
+  queryOptions({
+    queryKey: [...wishesKey(workspaceId), search],
+    queryFn: async () => {
+      const res = await api.workspaces[":workspaceId"].wishes.$get({
+        param: { workspaceId },
+        query: {
+          ...(search.q && { q: search.q }),
+          ...(search.type && { type: search.type as "book" }),
+          ...(search.format && { format: search.format }),
+          ...(search.priority && { priority: search.priority }),
+          ...(search.wantedBy && { wantedBy: search.wantedBy }),
+          sort: search.sort ?? "added",
+          page: String(search.page ?? 1),
+        },
+      });
+      if (!res.ok) return failure(res);
+      return res.json();
+    },
+    placeholderData: (previous) => previous,
+  });
+
+export type WishItem = Awaited<
+  ReturnType<NonNullable<ReturnType<typeof wishesQuery>["queryFn"]>>
+>["items"][number];
+
+/** The members of a collection, for "who wants it". */
+export const membersQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: ["workspaces", workspaceId, "members"],
+    queryFn: async () => {
+      const res = await api.workspaces[":workspaceId"].members.$get({ param: { workspaceId } });
+      if (!res.ok) return failure(res);
+      return res.json();
+    },
+    staleTime: 60_000,
+  });
+
 export type MediaItem = Awaited<
   ReturnType<NonNullable<ReturnType<typeof mediaQuery>["queryFn"]>>
 >["items"][number];
@@ -98,6 +154,7 @@ export type EditionDetail = NonNullable<
   Awaited<ReturnType<NonNullable<ReturnType<typeof editionQuery>["queryFn"]>>>
 >;
 export type CopyDetail = EditionDetail["copies"][number];
+export type WishDetail = NonNullable<EditionDetail["wish"]>;
 
 export const settingsQuery = (workspaceId: string) =>
   queryOptions({
@@ -239,6 +296,7 @@ export function useCatalogMutations(workspaceId: string) {
   const refresh = (editionId?: string) =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: mediaKey(workspaceId) }),
+      queryClient.invalidateQueries({ queryKey: wishesKey(workspaceId) }),
       editionId && queryClient.invalidateQueries({ queryKey: editionKey(workspaceId, editionId) }),
     ]);
   const param = (editionId: string) => ({ workspaceId, editionId });
@@ -276,6 +334,46 @@ export function useCatalogMutations(workspaceId: string) {
         return { id, coverFailed };
       },
       onSettled: () => refresh(),
+    }),
+    createWish: useMutation({
+      mutationFn: async (input: {
+        edition: Edition;
+        wish: Wish;
+        cover?: File | null;
+        snapshot?: LookupSnapshot | null;
+        coverSourceHash?: string | null;
+      }) => {
+        const res = await api.workspaces[":workspaceId"].wishes.$post({
+          param: { workspaceId },
+          json: {
+            edition: input.edition,
+            wish: input.wish,
+            ...(input.snapshot && { snapshot: input.snapshot as never }),
+          },
+        });
+        if (!res.ok) return failure(res);
+        const { id } = await res.json();
+        let coverFailed = false;
+        if (input.cover) {
+          try {
+            await uploadCover(workspaceId, id, input.cover, input.coverSourceHash ?? undefined);
+          } catch {
+            coverFailed = true;
+          }
+        }
+        return { id, coverFailed };
+      },
+      onSettled: () => refresh(),
+    }),
+    updateWish: useMutation({
+      mutationFn: async ({ editionId, wish }: { editionId: string; wish: Wish }) => {
+        const res = await api.workspaces[":workspaceId"].editions[":editionId"].wish.$put({
+          param: param(editionId),
+          json: wish,
+        });
+        if (!res.ok) return failure(res);
+      },
+      onSettled: (_, __, { editionId }) => refresh(editionId),
     }),
     updateEdition: useMutation({
       mutationFn: async ({ editionId, edition }: { editionId: string; edition: Edition }) => {
@@ -324,10 +422,22 @@ export function useCatalogMutations(workspaceId: string) {
       onSettled: (_, __, { editionId }) => refresh(editionId),
     }),
     deleteCopy: useMutation({
-      mutationFn: async ({ editionId, copyId }: { editionId: string; copyId: string }) => {
+      mutationFn: async ({
+        editionId,
+        copyId,
+        keepAsWish = false,
+      }: {
+        editionId: string;
+        copyId: string;
+        /** The last copy: keep the edition as a wish instead of deleting it. */
+        keepAsWish?: boolean;
+      }) => {
         const res = await api.workspaces[":workspaceId"].editions[":editionId"].copies[
           ":copyId"
-        ].$delete({ param: { ...param(editionId), copyId } });
+        ].$delete({
+          param: { ...param(editionId), copyId },
+          query: { keepAsWish: keepAsWish ? "true" : "false" },
+        });
         if (!res.ok) return failure(res);
         return res.json();
       },

@@ -6,16 +6,8 @@
  * Every id from the client is checked against the workspace of the route (ADR 0027).
  */
 
-import {
-  copyInputSchema,
-  DEFAULT_CURRENCY,
-  editionInputSchema,
-  fold,
-  isCurrency,
-  MEDIA_TYPES,
-  normalizeBarcode,
-} from "@hampster/core";
-import { and, asc, count, desc, eq, exists, ilike, ne, or, type SQL, sql } from "drizzle-orm";
+import { copyInputSchema, DEFAULT_CURRENCY, editionInputSchema, isCurrency } from "@hampster/core";
+import { and, asc, count, eq, exists, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
@@ -27,26 +19,24 @@ import {
   editionCovers,
   editionSnapshots,
   editions,
+  wishes,
 } from "../db/schema.ts";
 import { isUniqueViolation } from "../lib/pg-errors.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody, queryParams } from "../lib/validate.ts";
 import { MAX_COVER_BYTES, processCover, UnsupportedImageError } from "./covers.ts";
 import { editionRow } from "./edition-row.ts";
+import {
+  listConditions,
+  listOrder,
+  listQuery,
+  PAGE_SIZE,
+  setWordSimilarity,
+} from "./list-query.ts";
 import { snapshotInput } from "./lookup-routes.ts";
+import { copyCount, insertCopy } from "./wishes.ts";
 
-export const PAGE_SIZE = 48;
-
-/** Similarity a search term needs to match a word of an edition despite a typo (pg_trgm). */
-const WORD_SIMILARITY = 0.5;
-
-const listQuery = z.object({
-  q: z.string().max(200).optional(),
-  type: z.enum(MEDIA_TYPES).optional(),
-  format: z.string().max(20).optional(),
-  sort: z.enum(["added", "title", "creator", "year"]).default("added"),
-  page: z.coerce.number().int().min(1).max(100_000).default(1),
-});
+export { PAGE_SIZE };
 
 const createEdition = z.object({
   edition: editionInputSchema,
@@ -64,6 +54,13 @@ const coverQuery = z.object({ size: z.enum(["full", "thumb"]).default("full") })
 
 const settingsInput = z.object({
   currency: z.string().refine((code) => isCurrency(code), "invalid_currency"),
+});
+
+const deleteCopyQuery = z.object({
+  keepAsWish: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
 });
 
 const notFound = { error: "not_found" as const };
@@ -96,8 +93,6 @@ const copyColumns = {
   createdAt: copies.createdAt,
 };
 
-const escapeLike = (text: string) => text.replace(/[\\%_]/g, (char) => `\\${char}`);
-
 export function catalogRoutes({
   db,
   mw: { requireSession, requireWorkspaceRole },
@@ -117,7 +112,7 @@ export function catalogRoutes({
   async function editionWithBarcode(workspaceId: string, barcode: string | null, except?: string) {
     if (barcode === null) return undefined;
     const [row] = await db
-      .select({ id: editions.id, title: editions.title })
+      .select({ id: editions.id, title: editions.title, copies: copyCount })
       .from(editions)
       .where(
         and(
@@ -129,10 +124,12 @@ export function catalogRoutes({
     return row;
   }
 
-  const barcodeExists = (row: { id: string; title: string }) => ({
+  const barcodeExists = (row: { id: string; title: string; copies: number }) => ({
     error: "barcode_exists" as const,
     editionId: row.id,
     title: row.title,
+    /** 0: the edition is a wish (HAM-6). */
+    copies: row.copies,
   });
 
   /** The edition's id if it exists in the workspace. */
@@ -183,53 +180,15 @@ export function catalogRoutes({
         const workspaceId = c.get("workspace").id;
 
         // Owned media only: an edition without copies is a wish (HAM-6).
-        const conditions: (SQL | undefined)[] = [
+        const where = and(
           eq(editions.workspaceId, workspaceId),
           exists(db.select({ one: sql`1` }).from(copies).where(eq(copies.editionId, editions.id))),
-        ];
-        if (query.type) conditions.push(eq(editions.type, query.type));
-        if (query.format) conditions.push(eq(editions.format, query.format));
-        const terms = fold(query.q ?? "")
-          .split(" ")
-          .filter((term) => term !== "")
-          .slice(0, 10);
-        if (terms.length > 0) {
-          // Every term must occur, literally or as a close enough word (a typo).
-          const allTerms = and(
-            ...terms.map((term) =>
-              or(
-                ilike(editions.searchText, `%${escapeLike(term)}%`),
-                sql`${term} <% ${editions.searchText}`,
-              ),
-            ),
-          );
-          const code = normalizeBarcode(query.q ?? "");
-          conditions.push(code ? or(eq(editions.barcode, code), allTerms) : allTerms);
-        }
-        const where = and(...conditions);
-
-        const order = {
-          added: [desc(editions.createdAt), desc(editions.id)],
-          title: [asc(editions.titleSortKey), asc(editions.id)],
-          creator: [
-            sql`${editions.creatorSortKey} = ''`,
-            asc(editions.creatorSortKey),
-            asc(editions.titleSortKey),
-            asc(editions.id),
-          ],
-          year: [
-            sql`${editions.year} is null`,
-            asc(editions.year),
-            asc(editions.titleSortKey),
-            asc(editions.id),
-          ],
-        }[query.sort];
+          ...listConditions(query),
+        );
+        const order = listOrder(query.sort);
 
         return db.transaction(async (tx) => {
-          // Only for this transaction: how close a word must be to count as a typo.
-          await tx.execute(
-            sql.raw(`set local pg_trgm.word_similarity_threshold = ${WORD_SIMILARITY}`),
-          );
+          await setWordSimilarity(tx);
           const [total] = await tx.select({ n: count() }).from(editions).where(where);
           const items = await tx
             .select({
@@ -241,7 +200,7 @@ export function catalogRoutes({
               creators: editions.creators,
               year: editions.year,
               cover: editionCovers.hash,
-              copies: sql<number>`(select count(*)::int from ${copies} where ${copies.editionId} = ${editions.id})`,
+              copies: copyCount,
             })
             .from(editions)
             .leftJoin(editionCovers, eq(editionCovers.editionId, editions.id))
@@ -321,9 +280,19 @@ export function catalogRoutes({
           })
           .from(editionSnapshots)
           .where(eq(editionSnapshots.editionId, edition.id));
+        const [wish] = await db
+          .select({
+            priority: wishes.priority,
+            note: wishes.note,
+            wantedBy: wishes.wantedBy,
+            createdAt: wishes.createdAt,
+          })
+          .from(wishes)
+          .where(eq(wishes.editionId, edition.id));
         return c.json({
           ...edition,
           copies: editionCopies,
+          wish: wish ?? null,
           source: snapshot ? { sources: snapshot.sources, fetchedAt: snapshot.fetchedAt } : null,
         });
       })
@@ -379,14 +348,11 @@ export function catalogRoutes({
           const workspaceId = c.get("workspace").id;
           const editionId = await findEdition(workspaceId, c.req.param("editionId"));
           if (!editionId) return c.json(notFound, 404);
-          const [created] = await db
-            .insert(copies)
-            .values({
-              editionId,
-              ...copy,
-              purchaseCurrency: await priceCurrency(workspaceId, copy),
-            })
-            .returning({ id: copies.id });
+          const purchaseCurrency = await priceCurrency(workspaceId, copy);
+          // The first copy of a wish: it is owned from now on.
+          const created = await db.transaction((tx) =>
+            insertCopy(tx, editionId, { ...copy, purchaseCurrency }),
+          );
           return c.json({ id: created?.id }, 201);
         },
       )
@@ -409,11 +375,13 @@ export function catalogRoutes({
           return c.json({ id: copyId });
         },
       )
-      // Deleting the last copy deletes the edition too: an edition without copies would be a wish.
+      // Deleting the last copy deletes the edition too, unless it is kept as a wish (`keepAsWish`).
       .delete(
         "/:workspaceId/editions/:editionId/copies/:copyId",
         requireWorkspaceRole("editor"),
+        queryParams(deleteCopyQuery),
         async (c) => {
+          const { keepAsWish } = c.req.valid("query");
           const editionId = await findEdition(c.get("workspace").id, c.req.param("editionId"));
           const copyId = c.req.param("copyId");
           if (!editionId || !isUuid(copyId)) return c.json(notFound, 404);
@@ -431,9 +399,13 @@ export function catalogRoutes({
               .select({ n: count() })
               .from(copies)
               .where(eq(copies.editionId, editionId));
-            if ((left?.n ?? 0) > 0) return { editionDeleted: false };
+            if ((left?.n ?? 0) > 0) return { editionDeleted: false, wished: false };
+            if (keepAsWish) {
+              await tx.insert(wishes).values({ editionId }).onConflictDoNothing();
+              return { editionDeleted: false, wished: true };
+            }
             await tx.delete(editions).where(eq(editions.id, editionId));
-            return { editionDeleted: true };
+            return { editionDeleted: true, wished: false };
           });
           if (!result) return c.json(notFound, 404);
           return c.json(result);

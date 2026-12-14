@@ -8,7 +8,7 @@ import { and, eq } from "drizzle-orm";
 import sharp from "sharp";
 import type { Database } from "../db/client.ts";
 import { editions, scans, users } from "../db/schema.ts";
-import type { DemoDataset, DemoMedia, DemoWorkspace } from "./dataset.ts";
+import type { DemoDataset, DemoMedia, DemoWish, DemoWorkspace } from "./dataset.ts";
 
 /** What the seed needs from a client: requests to `/api/…` with a session. */
 export interface ApiClient {
@@ -104,6 +104,10 @@ export async function seedDemo({
   });
   await call(owner, "POST", `/workspaces/${main.id}/invitations`, dataset.invitation);
 
+  // After the partner joined, so a wish can say who wants it.
+  await seedWishes(owner, main.id, dataset.main.wishes ?? [], dataset);
+  await seedWishes(owner, second.id, dataset.second.wishes ?? [], dataset);
+
   return { workspaces: 2, editions: main.editions + second.editions };
 }
 
@@ -140,6 +144,35 @@ async function seedMedia(client: ApiClient, workspaceId: string, media: DemoMedi
   if (media.cover) {
     const data = await placeholderCover(media);
     await call(client, "PUT", `${base}/${id}/cover`, { data: data.toString("base64") });
+  }
+}
+
+/** The wishlist of a workspace; `wantedBy` names a person of the data set. */
+async function seedWishes(
+  client: ApiClient,
+  workspaceId: string,
+  wishes: DemoWish[],
+  dataset: DemoDataset,
+) {
+  if (wishes.length === 0) return;
+  const members = await call<{ userId: string; name: string }[]>(
+    client,
+    "GET",
+    `/workspaces/${workspaceId}/members`,
+  );
+  const person = (who: DemoWish["wantedBy"]) =>
+    who ? members.find((m) => m.name === dataset[who].name)?.userId : undefined;
+  for (const { edition, priority, note, wantedBy, cover } of wishes) {
+    const { id } = await call<{ id: string }>(client, "POST", `/workspaces/${workspaceId}/wishes`, {
+      edition,
+      wish: { priority, note, wantedBy: person(wantedBy) },
+    });
+    if (cover) {
+      const data = await placeholderCover({ edition, copies: [], cover });
+      await call(client, "PUT", `/workspaces/${workspaceId}/editions/${id}/cover`, {
+        data: data.toString("base64"),
+      });
+    }
   }
 }
 

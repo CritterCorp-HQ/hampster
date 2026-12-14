@@ -13,6 +13,7 @@ import { createScanWorker, type ScanWorker } from "./capture/worker.ts";
 import { lookupRoutes } from "./catalog/lookup-routes.ts";
 import { lookupService } from "./catalog/lookup-service.ts";
 import { catalogRoutes } from "./catalog/routes.ts";
+import { wishRoutes } from "./catalog/wish-routes.ts";
 import type { Database } from "./db/client.ts";
 import { users, workspaceMembers, workspaces } from "./db/schema.ts";
 import { clientIpMiddleware, type TrustedProxies, trustedProxies } from "./lib/client-ip.ts";
@@ -197,6 +198,7 @@ export function createApi({
       // Domain routes: one `.route("/workspaces", …Routes({ db, mw }))` per area, see
       // workspaces/routes.ts for the access checks.
       .route("/workspaces", catalogRoutes({ db, mw }))
+      .route("/workspaces", wishRoutes({ db, mw }))
       .route("/workspaces", lookupRoutes({ db, mw, lookup }))
       .route("/workspaces", captureRoutes({ db, mw, worker: scanWorker, lookup }))
   );

@@ -27,7 +27,8 @@ every edition has to be attached to a work, and the data sources don't deliver t
 - **Two levels.** An **edition** (`editions`, UI "Ausgabe" / "Edition") holds the metadata, the
   barcode and the cover. A **copy** (`copies`, UI "Exemplar" / "Copy") is a physical piece of an
   edition in the collection, with condition, purchase date, purchase price and a note. An edition
-  without copies is a wish (HAM-6). No work level for now; grouping across editions comes with
+  without copies is a wish (HAM-6; refined by [ADR 0110](0110-wishes-as-editions-with-a-wish-row.md): it has a
+  `wishes` row). No work level for now; grouping across editions comes with
   Kollektionen (R8).
 - **Fixed media types in code**: book, film, music, other. Physical media only. A new type is a
   code change, usually together with its data source.

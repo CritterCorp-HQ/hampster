@@ -9,8 +9,8 @@ the terms are in [`GLOSSARY.md`](../../GLOSSARY.md).
 - An **edition** (`editions`) is what has a barcode and metadata: one edition of a book, one
   release of a film or a record. It belongs to a collection (the workspace).
 - A **copy** (`copies`) is a physical piece of an edition. An edition in the media list has at least
-  one copy; an edition without copies will be a wish (HAM-6). Deleting the last copy deletes the
-  edition.
+  one copy; a wish is an edition with a `wishes` row and no copies (see [Wishlist](#wishlist)).
+  Deleting the last copy deletes the edition, unless it is kept as a wish.
 - A **cover** (`edition_covers`) is optional, one per edition.
 - A **source snapshot** (`edition_snapshots`) records where an edition's data came from
   ([ADR 0105](../adr/0105-source-snapshot-and-corrected-fields.md)); **data sources**
@@ -103,6 +103,28 @@ HAM-2, for books by ISBN; the decisions are in
 - **Settings** ("Datenquellen", owners): each source on or off (default on) with its last success
   and last error (green, yellow, red). Disabled sources are not asked.
 
+## Wishlist
+
+R4, HAM-6; the model is [ADR 0110](../adr/0110-wishes-as-editions-with-a-wish-row.md).
+
+- A **wish** is an edition with a `wishes` row: priority (high, normal, low), a note and who wants
+  it (a member of the collection, optional). No maximum price until the prices (HAM-7).
+- An edition is owned or wished, never both. Adding the first copy (the "Gekauft" button on the
+  wishlist and on the wish, a scan's "Noch ein Exemplar") deletes the wish and keeps the edition;
+  the copy with its date and price is the history.
+- **"Medium hinzufügen"** has the switch "Besitzen / Wünschen": the same lookup, candidates and
+  form, with the wish fields instead of the copy fields. "Wunsch hinzufügen" on the wishlist starts
+  in wish mode. From the capture queue the switch remembers the last choice; scans themselves have
+  no target. A known code says whether the edition is owned (another copy) or on the wishlist
+  ("Gekauft" adds the copy).
+- **Deleting the last copy** offers "Als Wunsch behalten" next to the deletion; a wish never arises
+  by itself. Deleting a wish deletes its edition.
+- **The wishlist** is its own page ("Wunschliste"): search, type, format, priority and person
+  filters, the most wanted first. The media list does not show wishes. In the shop the capture
+  screen on the phone (the phone camera as the source) shows owned or wished for a known code.
+- Wishes are shared like everything else; editors add and change them, there are no private wishes.
+  `wantedBy` is checked against the collection's members.
+
 ## Rules
 
 - **Barcodes** are stored as EAN-13 (`normalizeBarcode`): EAN-13 and ISBN-13 as they are, ISBN-10
@@ -123,19 +145,22 @@ HAM-2, for books by ISBN; the decisions are in
 
 All under `/api/workspaces/:workspaceId`:
 
-| Method and path                              | What                                                                        |
-| -------------------------------------------- | --------------------------------------------------------------------------- |
-| `GET /media?q=&type=&format=&sort=&page=`    | the media list, 48 per page; `sort` is `added`, `title`, `creator`, `year`  |
-| `POST /editions`                             | `{ edition, copy }`: a new edition with its first copy                      |
-| `GET`, `PUT`, `DELETE /editions/:id`         | one edition with its copies; `PUT` replaces it; `DELETE` takes all copies   |
-| `POST /editions/:id/copies`                  | another copy                                                                |
-| `PUT`, `DELETE /editions/:id/copies/:copyId` | change or delete a copy (`{ editionDeleted }` after the last one)           |
-| `PUT`, `DELETE`, `GET /editions/:id/cover`   | upload (`{ data: base64 }`), remove, fetch (`?size=thumb`, `?v=hash`)       |
-| `GET`, `PUT /collection-settings`            | `{ currency }`                                                              |
-| `POST /lookup`                               | `{ code }` → `exists`, `found` (values, cover, snapshot) or `not_found`     |
-| `POST /editions/:id/refresh`                 | preview: the differing fields, preselected or not, the cover, a snapshot    |
-| `POST /editions/:id/refresh/apply`           | `{ fields, snapshot, cover? }`: applies the selected, replaces the snapshot |
-| `GET /data-sources`, `PUT /data-sources/:id` | owners: the sources with status; `{ enabled }`                              |
+| Method and path                                                | What                                                                        |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `GET /media?q=&type=&format=&sort=&page=`                      | the media list, 48 per page; `sort` is `added`, `title`, `creator`, `year`  |
+| `POST /editions`                                               | `{ edition, copy }`: a new edition with its first copy                      |
+| `GET`, `PUT`, `DELETE /editions/:id`                           | one edition with its copies; `PUT` replaces it; `DELETE` takes all copies   |
+| `POST /editions/:id/copies`                                    | another copy; the first one ends a wish                                     |
+| `PUT`, `DELETE /editions/:id/copies/:copyId`                   | change or delete a copy (`{ editionDeleted, wished }`; `?keepAsWish=true`)  |
+| `GET /wishes?q=&type=&format=&priority=&wantedBy=&sort=&page=` | the wishlist, 48 per page, the most wanted first                            |
+| `POST /wishes`                                                 | `{ edition, wish, snapshot? }`: a new edition as a wish                     |
+| `PUT /editions/:id/wish`                                       | `{ priority, note, wantedBy }`: change the wish of an edition               |
+| `PUT`, `DELETE`, `GET /editions/:id/cover`                     | upload (`{ data: base64 }`), remove, fetch (`?size=thumb`, `?v=hash`)       |
+| `GET`, `PUT /collection-settings`                              | `{ currency }`                                                              |
+| `POST /lookup`                                                 | `{ code }` → `exists`, `found` (values, cover, snapshot) or `not_found`     |
+| `POST /editions/:id/refresh`                                   | preview: the differing fields, preselected or not, the cover, a snapshot    |
+| `POST /editions/:id/refresh/apply`                             | `{ fields, snapshot, cover? }`: applies the selected, replaces the snapshot |
+| `GET /data-sources`, `PUT /data-sources/:id`                   | owners: the sources with status; `{ enabled }`                              |
 
 Covers are uploaded as base64 in JSON because the API only takes JSON bodies
 ([ADR 0026](../adr/0026-csrf-protection-by-origin.md)); up to 10 MB of JPEG, PNG, WebP or AVIF.

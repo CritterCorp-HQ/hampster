@@ -35,6 +35,7 @@ import { jsonBody } from "../lib/validate.ts";
 import { MAX_COVER_BYTES, processCover, UnsupportedImageError } from "./covers.ts";
 import { editionRow } from "./edition-row.ts";
 import { isIsbn, type Located, type LookupService } from "./lookup-service.ts";
+import { copyCount } from "./wishes.ts";
 
 const sourceId = z.enum(SOURCE_IDS);
 const credentialSource = z.enum(SOURCES_WITH_CREDENTIALS);
@@ -189,7 +190,11 @@ export function lookupRoutes({
           if (barcode === null) return c.json({ error: "invalid_barcode" as const }, 400);
 
           const [existing] = await db
-            .select({ id: editions.id, title: editions.title })
+            .select({
+              id: editions.id,
+              title: editions.title,
+              copies: copyCount,
+            })
             .from(editions)
             .where(and(eq(editions.workspaceId, workspaceId), eq(editions.barcode, barcode)));
           if (existing)
@@ -198,6 +203,8 @@ export function lookupRoutes({
               barcode,
               editionId: existing.id,
               title: existing.title,
+              // Owned (n copies) or only wished for (HAM-6).
+              copies: existing.copies,
             });
           return c.json(
             await payload(workspaceId, barcode, await locate(workspaceId, barcode, type)),

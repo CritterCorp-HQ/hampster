@@ -1,4 +1,7 @@
-/** "Medium hinzufügen": a new edition with its first copy and, optionally, a cover. */
+/**
+ * "Medium hinzufügen": a new edition with its first copy (or, as a wish, without one, HAM-6) and,
+ * optionally, a cover.
+ */
 import type { MediaType } from "@hampster/core";
 import {
   Accordion,
@@ -8,6 +11,7 @@ import {
   Card,
   Checkbox,
   Group,
+  SegmentedControl,
   Stack,
   Text,
   Title,
@@ -47,8 +51,21 @@ import {
 } from "./edition-form.tsx";
 import { LookupField, LookupNotice, type LookupOutcome } from "./lookup-field.tsx";
 import { ReleaseSearch } from "./release-search.tsx";
+import { emptyWish, WishFields, wishFromDraft } from "./wish-form.tsx";
 
 const LAST_TYPE_KEY = "hampster.lastMediaType";
+const LAST_MODE_KEY = "hampster.lastAddMode";
+
+type Mode = "own" | "wish";
+
+/** What the last medium was added as; it preselects the choice when working through the queue. */
+function readLastMode(): Mode {
+  try {
+    return localStorage.getItem(LAST_MODE_KEY) === "wish" ? "wish" : "own";
+  } catch {
+    return "own";
+  }
+}
 
 function readLastType(): MediaType {
   try {
@@ -67,22 +84,35 @@ export function AddMediaPage() {
   const navigate = useNavigate();
   const settings = useQuery(settingsQuery(workspaceId));
   const currency = settings.data?.currency ?? "EUR";
-  const { createEdition, addCopy } = useCatalogMutations(workspaceId);
+  const { createEdition, createWish, addCopy } = useCatalogMutations(workspaceId);
   // Coming from the queue "Zu klären": barcode and copy defaults of the scan, and the entry to
   // resolve once the medium is saved (HAM-3).
-  const { scan: scanId } = useSearch({ strict: false }) as { scan?: string };
+  const { scan: scanId, mode: startMode } = useSearch({ strict: false }) as {
+    scan?: string;
+    mode?: "wish";
+  };
   const queued = useQuery({ ...scanQuery(workspaceId, scanId ?? ""), enabled: Boolean(scanId) });
   const { resolve } = useCaptureMutations(workspaceId);
 
   const [edition, setEdition] = useState<EditionDraft>(() => emptyEdition(readLastType()));
   const [copy, setCopy] = useState<CopyDraft>(emptyCopy);
+  // Own it or wish for it (HAM-6). From the queue the last choice is kept, otherwise "own".
+  const [mode, setMode] = useState<Mode>(() =>
+    startMode === "wish" ? "wish" : scanId ? readLastMode() : "own",
+  );
+  const [wish, setWish] = useState(emptyWish);
   const [cover, setCover] = useState<File | null>(null);
   const [errors, setErrors] = useState<EditionErrors>({});
   const [priceError, setPriceError] = useState(false);
   const [another, setAnother] = useState(false);
   // Bumped to remount the form (focus on the title) for the next item.
   const [round, setRound] = useState(0);
-  const [existing, setExisting] = useState<{ editionId: string; title: string } | null>(null);
+  // `copies` 0: the edition is on the wishlist.
+  const [existing, setExisting] = useState<{
+    editionId: string;
+    title: string;
+    copies: number;
+  } | null>(null);
   // The barcode lookup (HAM-2): what it found, to be saved with the edition as its snapshot.
   const [fromLookup, setFromLookup] = useState(false);
   const [notice, setNotice] = useState<{
@@ -126,7 +156,7 @@ export function AddMediaPage() {
     setExisting(null);
     if (result.status === "exists") {
       setFromLookup(true);
-      setExisting({ editionId: result.editionId, title: result.title });
+      setExisting({ editionId: result.editionId, title: result.title, copies: result.copies });
       return;
     }
     if (result.status === "ambiguous") {
@@ -164,12 +194,16 @@ export function AddMediaPage() {
 
   const done = async (editionId: string, title: string, coverFailed = false) => {
     if (scanId) await resolve.mutateAsync({ scanId, editionId }).catch(() => undefined);
-    notifications.show({ color: "teal", message: t("edition.saved", { title }) });
+    notifications.show({
+      color: "teal",
+      message: mode === "wish" ? t("wish.saved", { title }) : t("edition.saved", { title }),
+    });
     if (coverFailed) notifications.show({ color: "red", message: t("edition.coverFailed") });
     if (another) {
       // The type stays, everything else starts over.
       setEdition(emptyEdition(edition.type));
       setCopy(emptyCopy());
+      setWish(emptyWish());
       setCover(null);
       setExisting(null);
       resetLookup();
@@ -189,28 +223,34 @@ export function AddMediaPage() {
     const found = validateEdition(edition, t);
     const parsed = copyFromDraft(copy, currency, locale);
     setErrors(found);
-    setPriceError("errors" in parsed);
-    if (Object.keys(found).length > 0 || "errors" in parsed) return;
+    // A wish has no copy to check.
+    const ownCopy = mode === "own" && !("errors" in parsed) ? parsed.copy : null;
+    setPriceError(mode === "own" && ownCopy === null);
+    if (Object.keys(found).length > 0 || (mode === "own" && ownCopy === null)) return;
     try {
       localStorage.setItem(LAST_TYPE_KEY, edition.type);
+      localStorage.setItem(LAST_MODE_KEY, mode);
     } catch {
       // Only a convenience.
     }
     const input = editionFromDraft(edition);
+    const common = {
+      edition: input,
+      cover,
+      snapshot,
+      coverSourceHash: cover && sourceCover?.file === cover ? sourceCover.hash : null,
+    };
     try {
-      const created = await createEdition.mutateAsync({
-        edition: input,
-        copy: parsed.copy,
-        cover,
-        snapshot,
-        coverSourceHash: cover && sourceCover?.file === cover ? sourceCover.hash : null,
-      });
+      const created = ownCopy
+        ? await createEdition.mutateAsync({ ...common, copy: ownCopy })
+        : await createWish.mutateAsync({ ...common, wish: wishFromDraft(wish) });
       await done(created.id, input.title, created.coverFailed);
     } catch (error) {
       if (error instanceof ApiError && error.code === "barcode_exists") {
         setExisting({
           editionId: String(error.body.editionId),
           title: String(error.body.title),
+          copies: Number(error.body.copies ?? 1),
         });
       }
     }
@@ -224,7 +264,7 @@ export function AddMediaPage() {
     await done(existing.editionId, existing.title);
   };
 
-  const error = createEdition.error ?? addCopy.error;
+  const error = createEdition.error ?? createWish.error ?? addCopy.error;
   const errorMessage =
     error && !(error instanceof ApiError && error.code === "barcode_exists")
       ? t("edition.saveFailed")
@@ -245,6 +285,20 @@ export function AddMediaPage() {
         </Group>
       </Anchor>
       <Title order={2}>{t("edition.addTitle")}</Title>
+      <SegmentedControl
+        aria-label={t("wish.mode")}
+        style={{ alignSelf: "flex-start" }}
+        value={mode}
+        onChange={(value) => {
+          setMode(value as Mode);
+          setExisting(null);
+          setPriceError(false);
+        }}
+        data={[
+          { value: "own", label: t("wish.modeOwn") },
+          { value: "wish", label: t("wish.modeWish") },
+        ]}
+      />
 
       <Card withBorder padding="lg">
         <Stack gap="md">
@@ -264,6 +318,13 @@ export function AddMediaPage() {
               pickLabel={t("candidates.pick")}
               ownedLabel={t("edition.addCopyInstead")}
               onPick={async (candidate) => {
+                if (candidate.owned && mode === "wish") {
+                  await navigate({
+                    to: "/workspaces/$workspaceId/media/$editionId",
+                    params: { workspaceId, editionId: candidate.owned.editionId },
+                  });
+                  return;
+                }
                 if (candidate.owned) {
                   const parsed = copyFromDraft(copy, currency, locale);
                   if ("errors" in parsed) return setPriceError(true);
@@ -314,29 +375,13 @@ export function AddMediaPage() {
             </Stack>
           )}
           {existing && fromLookup && (
-            <Alert color="yellow" icon={<IconAlertTriangle size={16} />}>
-              <Stack gap="sm">
-                <Text size="sm">{t("edition.exists", { title: existing.title })}</Text>
-                <Group>
-                  <Button size="xs" loading={addCopy.isPending} onClick={addCopyInstead}>
-                    {t("edition.addCopyInstead")}
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="default"
-                    renderRoot={(props) => (
-                      <Link
-                        to="/workspaces/$workspaceId/media/$editionId"
-                        params={{ workspaceId, editionId: existing.editionId }}
-                        {...props}
-                      />
-                    )}
-                  >
-                    {t("edition.openExisting")}
-                  </Button>
-                </Group>
-              </Stack>
-            </Alert>
+            <ExistingAlert
+              existing={existing}
+              mode={mode}
+              workspaceId={workspaceId}
+              pending={addCopy.isPending}
+              onAddCopy={addCopyInstead}
+            />
           )}
         </Stack>
       </Card>
@@ -352,24 +397,38 @@ export function AddMediaPage() {
             </Group>
           </Card>
 
-          <Accordion variant="contained" defaultValue={null}>
-            <Accordion.Item value="copy">
-              <Accordion.Control>
-                <Text fw={500}>{t("edition.firstCopy")}</Text>
-                <Text size="sm" c="dimmed">
-                  {t("edition.firstCopyHint")}
-                </Text>
-              </Accordion.Control>
-              <Accordion.Panel>
-                <CopyFields
-                  draft={copy}
-                  onChange={setCopy}
-                  currency={currency}
-                  priceError={priceError}
-                />
-              </Accordion.Panel>
-            </Accordion.Item>
-          </Accordion>
+          {mode === "wish" ? (
+            <Card withBorder padding="lg">
+              <Stack gap="md">
+                <div>
+                  <Text fw={500}>{t("wish.fieldsTitle")}</Text>
+                  <Text size="sm" c="dimmed">
+                    {t("wish.fieldsHint")}
+                  </Text>
+                </div>
+                <WishFields workspaceId={workspaceId} draft={wish} onChange={setWish} />
+              </Stack>
+            </Card>
+          ) : (
+            <Accordion variant="contained" defaultValue={null}>
+              <Accordion.Item value="copy">
+                <Accordion.Control>
+                  <Text fw={500}>{t("edition.firstCopy")}</Text>
+                  <Text size="sm" c="dimmed">
+                    {t("edition.firstCopyHint")}
+                  </Text>
+                </Accordion.Control>
+                <Accordion.Panel>
+                  <CopyFields
+                    draft={copy}
+                    onChange={setCopy}
+                    currency={currency}
+                    priceError={priceError}
+                  />
+                </Accordion.Panel>
+              </Accordion.Item>
+            </Accordion>
+          )}
 
           {Object.keys(errors).length > 0 && (
             <Alert color="red" icon={<IconAlertTriangle size={16} />}>
@@ -387,29 +446,13 @@ export function AddMediaPage() {
             </Alert>
           )}
           {existing && !fromLookup && (
-            <Alert color="yellow" icon={<IconAlertTriangle size={16} />}>
-              <Stack gap="sm">
-                <Text size="sm">{t("edition.exists", { title: existing.title })}</Text>
-                <Group>
-                  <Button size="xs" loading={addCopy.isPending} onClick={addCopyInstead}>
-                    {t("edition.addCopyInstead")}
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="default"
-                    renderRoot={(props) => (
-                      <Link
-                        to="/workspaces/$workspaceId/media/$editionId"
-                        params={{ workspaceId, editionId: existing.editionId }}
-                        {...props}
-                      />
-                    )}
-                  >
-                    {t("edition.openExisting")}
-                  </Button>
-                </Group>
-              </Stack>
-            </Alert>
+            <ExistingAlert
+              existing={existing}
+              mode={mode}
+              workspaceId={workspaceId}
+              pending={addCopy.isPending}
+              onAddCopy={addCopyInstead}
+            />
           )}
 
           <Group justify="space-between">
@@ -427,7 +470,7 @@ export function AddMediaPage() {
               >
                 {t("edition.cancel")}
               </Button>
-              <Button type="submit" loading={createEdition.isPending}>
+              <Button type="submit" loading={createEdition.isPending || createWish.isPending}>
                 {t("edition.save")}
               </Button>
             </Group>
@@ -435,5 +478,57 @@ export function AddMediaPage() {
         </Stack>
       </form>
     </Stack>
+  );
+}
+
+/** A code the collection already has: owned (another copy) or wished for (HAM-6). */
+function ExistingAlert({
+  existing,
+  mode,
+  workspaceId,
+  pending,
+  onAddCopy,
+}: {
+  existing: { editionId: string; title: string; copies: number };
+  mode: Mode;
+  workspaceId: string;
+  pending: boolean;
+  onAddCopy: () => void;
+}) {
+  const { t } = useTranslation();
+  const wished = existing.copies === 0;
+  const message = wished
+    ? mode === "wish"
+      ? t("wish.alreadyWished", { title: existing.title })
+      : t("wish.wishedInstead", { title: existing.title })
+    : mode === "wish"
+      ? t("wish.alreadyOwned", { title: existing.title })
+      : t("edition.exists", { title: existing.title });
+  return (
+    <Alert color="yellow" icon={<IconAlertTriangle size={16} />}>
+      <Stack gap="sm">
+        <Text size="sm">{message}</Text>
+        <Group>
+          {mode === "own" && (
+            <Button size="xs" loading={pending} onClick={onAddCopy}>
+              {wished ? t("wish.purchased") : t("edition.addCopyInstead")}
+            </Button>
+          )}
+          <Button
+            size="xs"
+            variant="default"
+            renderRoot={(props) => (
+              <Link
+                to="/workspaces/$workspaceId/media/$editionId"
+                params={{ workspaceId, editionId: existing.editionId }}
+                {...props}
+              />
+            )}
+          >
+            {t("edition.openExisting")}
+          </Button>
+        </Group>
+      </Stack>
+    </Alert>
   );
 }

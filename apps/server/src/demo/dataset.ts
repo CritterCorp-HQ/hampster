@@ -26,12 +26,23 @@ export interface DemoQueueEntry {
   minutesAgo: number;
 }
 
+/** A wish: an edition without copies (HAM-6). `wantedBy` is the name of a person of the data set. */
+export interface DemoWish {
+  edition: EditionInput;
+  priority: "high" | "normal" | "low";
+  note?: string;
+  wantedBy?: "owner" | "partner";
+  cover?: string;
+}
+
 export interface DemoWorkspace {
   name: string;
   /** Entries of the capture queue, written as a finished background job would leave them. */
   queue?: DemoQueueEntry[];
   /** In the order they are added (the last one is the most recently added). */
   media: DemoMedia[];
+  /** The wishlist. */
+  wishes?: DemoWish[];
 }
 
 export interface DemoPerson {
@@ -442,6 +453,44 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
     main: {
       name: "Zuhause",
       media: shelf(today),
+      wishes: [
+        {
+          edition: {
+            type: "book",
+            title: "Wachen! Wachen!",
+            creators: [author("Terry Pratchett"), translator("Andreas Brandhorst")],
+            year: 2005,
+            format: "paperback",
+            publisher: "Piper",
+            language: "de",
+            barcode: ean("978349228601"),
+            details: { pages: 400 },
+          },
+          priority: "high",
+          note: "Gern gebraucht, Hauptsache gut lesbar.",
+          wantedBy: "partner",
+          cover: "#1c7ed6",
+        },
+        {
+          edition: {
+            type: "music",
+            title: "Kind of Blue",
+            creators: [artist("Miles Davis")],
+            year: 1959,
+            format: "lp",
+            publisher: "Columbia",
+            barcode: ean("886971420217"),
+          },
+          priority: "normal",
+          note: "Am liebsten die alte Pressung.",
+          wantedBy: "owner",
+          cover: "#364fc7",
+        },
+        {
+          edition: { type: "other", title: "Carcassonne", publisher: "Hans im Glück", year: 2000 },
+          priority: "low",
+        },
+      ],
       queue: [
         { code: ean("978349228999"), status: "no_data", condition: "good", minutesAgo: 45 },
         {

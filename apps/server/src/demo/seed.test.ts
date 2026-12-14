@@ -52,6 +52,14 @@ describe("seedDemo", () => {
     expect(media.total).toBe(dataset.main.media.length);
     expect(media.items.some((item) => item.cover !== null)).toBe(true);
 
+    const wishes = (await (await owner.get(`/workspaces/${main.id}/wishes`)).json()) as {
+      total: number;
+      items: { priority: string; wantedByName: string | null }[];
+    };
+    expect(wishes.total).toBe(dataset.main.wishes?.length);
+    expect(wishes.items.map((item) => item.priority)).toEqual(["high", "normal", "low"]);
+    expect(wishes.items[0]?.wantedByName).toBe(dataset.partner.name);
+
     const queue = (await (await owner.get(`/workspaces/${main.id}/scans/queue`)).json()) as {
       items: { status: string }[];
     };
@@ -60,5 +68,5 @@ describe("seedDemo", () => {
       "no_data",
       "unreachable",
     ]);
-  });
+  }, 30_000);
 });

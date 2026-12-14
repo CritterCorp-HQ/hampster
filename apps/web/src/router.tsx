@@ -46,9 +46,10 @@ import { LoginPage, SetupPage } from "./routes/auth.tsx";
 import { CapturePage } from "./routes/capture/capture-page.tsx";
 import { QueuePage } from "./routes/capture/queue-page.tsx";
 import { AddMediaPage } from "./routes/catalog/add-media.tsx";
-import { parseMediaSearch } from "./routes/catalog/catalog-api.ts";
+import { parseMediaSearch, parseWishSearch } from "./routes/catalog/catalog-api.ts";
 import { EditionPage } from "./routes/catalog/edition-page.tsx";
 import { MediaListPage } from "./routes/catalog/media-list.tsx";
+import { WishlistPage } from "./routes/catalog/wishlist-page.tsx";
 import { InvitePage } from "./routes/invite.tsx";
 import { MembersPage } from "./routes/members.tsx";
 import { SystemPage } from "./routes/system.tsx";
@@ -385,10 +386,18 @@ const membersRoute = createRoute({
 const addMediaRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/media/new",
-  // `scan`: the queue entry this medium is added for (HAM-3).
-  validateSearch: (search: Record<string, unknown>): { scan?: string } =>
-    typeof search.scan === "string" ? { scan: search.scan } : {},
+  // `scan`: the queue entry this medium is added for (HAM-3); `mode`: start as a wish (HAM-6).
+  validateSearch: (search: Record<string, unknown>): { scan?: string; mode?: "wish" } => ({
+    ...(typeof search.scan === "string" && { scan: search.scan }),
+    ...(search.mode === "wish" && { mode: "wish" as const }),
+  }),
   component: AddMediaPage,
+});
+const wishlistRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/wishes",
+  validateSearch: parseWishSearch,
+  component: WishlistPage,
 });
 const captureRoute = createRoute({
   getParentRoute: () => workspaceRoute,
@@ -441,6 +450,7 @@ export const router = createRouter({
       workspaceRoute.addChildren([
         workspaceOverviewRoute,
         addMediaRoute,
+        wishlistRoute,
         captureRoute,
         queueRoute,
         editionRoute,
