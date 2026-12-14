@@ -1,0 +1,30 @@
+{
+  "id": "88888888-8888-4888-8888-888888888888",
+  "title": "Rubber Soul",
+  "date": "1965-12-03",
+  "country": "GB",
+  "artist-credit": [
+    {
+      "name": "The Beatles",
+      "artist": {
+        "name": "The Beatles"
+      }
+    }
+  ],
+  "label-info": [
+    {
+      "catalog-number": "PMC 1267",
+      "label": {
+        "name": "Parlophone"
+      }
+    }
+  ],
+  "media": [
+    {
+      "format": "12\" Vinyl"
+    }
+  ],
+  "release-group": {
+    "primary-type": "Album"
+  }
+}

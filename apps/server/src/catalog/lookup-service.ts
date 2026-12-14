@@ -16,7 +16,7 @@ import {
 } from "@hampster/core";
 import { eq } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
-import { dataSources } from "../db/schema.ts";
+import { dataSources, editionSnapshots, editions } from "../db/schema.ts";
 import {
   type LookupResult,
   lookupBook,
@@ -28,8 +28,10 @@ import {
   findMusicById,
   MUSIC,
   musicResult,
+  searchMusic,
   settleOutcomes,
 } from "../integrations/music.ts";
+import type { ReleaseQuery } from "../integrations/musicbrainz.ts";
 import { SourceError } from "../integrations/types.ts";
 import type { SecretBox } from "../lib/secret-box.ts";
 import type { SnapshotInput } from "./lookup-routes.ts";
@@ -201,7 +203,7 @@ export function lookupService({
   /** One release by its IDs: a picked candidate, or the release a snapshot remembers. */
   async function locateById(
     workspaceId: string,
-    code: string,
+    code: string | null,
     ids: ReleaseIds,
     type: SourcedType = "music",
   ): Promise<Located> {
@@ -209,7 +211,7 @@ export function lookupService({
     if (enabled.length === 0) return { kind: "none", type, outcomes: [], noSources: true };
     const { candidate, outcomes } = await findMusicById({
       ids,
-      barcode: code,
+      barcode: code ?? "",
       enabled,
       tokens: await tokens(workspaceId),
       fetch,
@@ -236,6 +238,47 @@ export function lookupService({
       releaseIds: result.releaseIds,
     };
   };
+
+  /** The releases that fit a catalogue number or artist/title (no barcode needed). */
+  async function search(workspaceId: string, query: ReleaseQuery) {
+    const enabled = await enabledSources(workspaceId, "music");
+    if (enabled.length === 0)
+      return { candidates: [], total: 0, outcomes: [] as SourceOutcome[], noSources: true };
+    const found = await searchMusic({ query, enabled, tokens: await tokens(workspaceId), fetch });
+    await record(workspaceId, found.outcomes);
+    return {
+      candidates: found.candidates.map(toScanCandidate),
+      total: found.total,
+      outcomes: found.outcomes,
+      noSources: false,
+    };
+  }
+
+  /**
+   * Marks the candidates whose release ID is already in a snapshot of this collection, with the
+   * edition it belongs to ("Noch ein Exemplar" instead of a new edition).
+   */
+  async function markOwned<T extends { ids: ReleaseIds }>(workspaceId: string, candidates: T[]) {
+    if (candidates.length === 0) return candidates.map((c) => ({ ...c, owned: null }));
+    const rows = await db
+      .select({
+        editionId: editions.id,
+        title: editions.title,
+        releaseIds: editionSnapshots.releaseIds,
+      })
+      .from(editionSnapshots)
+      .innerJoin(editions, eq(editions.id, editionSnapshots.editionId))
+      .where(eq(editions.workspaceId, workspaceId));
+    return candidates.map((candidate) => {
+      const owned = rows.find((row) =>
+        Object.entries(candidate.ids).some(([source, id]) => row.releaseIds[source] === id),
+      );
+      return {
+        ...candidate,
+        owned: owned ? { editionId: owned.editionId, title: owned.title } : null,
+      };
+    });
+  }
 
   /** Tries a token with a request to its source. */
   async function checkCredentials(
@@ -271,6 +314,8 @@ export function lookupService({
     locateById,
     toSnapshot,
     tokens,
+    search,
+    markOwned,
     checkCredentials,
     setCredentials,
   };

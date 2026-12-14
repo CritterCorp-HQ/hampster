@@ -12,6 +12,7 @@ import {
   musicFormat,
   naturalName,
   type SourceValues,
+  sameRelease,
 } from "./lookup.ts";
 
 const values = (patch: Partial<SourceValues>): SourceValues => ({ ...emptyValues(), ...patch });
@@ -181,5 +182,25 @@ describe("records", () => {
     const c = { ids: { musicbrainz: "c" }, values: values({ publisher: "Apple", year: 1969 }) };
     const merged = mergeEqualCandidates([a, b, c]);
     expect(merged.map((m) => m.ids.musicbrainz)).toEqual(["a", "c"]);
+  });
+});
+
+describe("the same release at two sources", () => {
+  it("compares the catalogue number and year, else title and label", () => {
+    const mb = values({
+      title: "Abbey Road",
+      publisher: "Apple",
+      catalogueNumber: "PCS 7088",
+      year: 1969,
+    });
+    expect(sameRelease(mb, values({ catalogueNumber: "PCS-7088", year: 1969 }))).toBe(true);
+    expect(sameRelease(mb, values({ catalogueNumber: "PCS 7088", year: 1987 }))).toBe(false);
+    expect(sameRelease(mb, values({ catalogueNumber: "CDP 7 46446 2", year: 1969 }))).toBe(false);
+    const bare = values({ title: "Nevermind", publisher: "DGC" });
+    expect(sameRelease(bare, values({ title: "nevermind", publisher: "DGC", year: 1991 }))).toBe(
+      true,
+    );
+    expect(sameRelease(bare, values({ title: "Nevermind", publisher: "Geffen" }))).toBe(false);
+    expect(sameRelease(mb, bare)).toBe(false);
   });
 });

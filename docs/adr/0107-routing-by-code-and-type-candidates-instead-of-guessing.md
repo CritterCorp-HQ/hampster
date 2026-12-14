@@ -30,6 +30,10 @@ wrong pressing into the collection unnoticed; bulk capture (ADR 0106) must still
   the barcode, so a pressing chosen once stays the chosen one. A changed barcode still discards
   the snapshot (ADR 0105). Release IDs are not made unique; the barcode stays unique per
   collection.
+- **Search without barcode.** Records without a barcode (older pressings) are found by
+  catalogue number or artist / title; the snapshot then has no barcode (`edition_snapshots.barcode`
+  is nullable) and a refresh uses the release IDs. A release already in the collection is
+  recognised by its release ID in a snapshot, never by a uniqueness rule.
 - **Rate limits.** One throttle per source in the server process, shared by all collections
   (MusicBrainz: one request a second). The 5 s timeout starts with the request, not with the
   waiting. A 429 or 503 is a failure of that source.

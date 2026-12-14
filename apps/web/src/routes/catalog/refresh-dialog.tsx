@@ -19,8 +19,14 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CandidateList } from "./candidate-list.tsx";
-import { previewRefresh, type RefreshPreview, useCatalogMutations } from "./catalog-api.ts";
+import {
+  ApiError,
+  previewRefresh,
+  type RefreshPreview,
+  useCatalogMutations,
+} from "./catalog-api.ts";
 import { useLanguageName } from "./edition-form.tsx";
+import { ReleaseSearch } from "./release-search.tsx";
 
 type Preview = Extract<RefreshPreview, { status: "differences" | "current" }>;
 
@@ -41,9 +47,12 @@ const FIELD_LABEL = {
 export function RefreshButton({
   workspaceId,
   editionId,
+  prefill,
 }: {
   workspaceId: string;
   editionId: string;
+  /** For a record without barcode and snapshot: what the search starts with. */
+  prefill?: { catalogueNumber?: string; text?: string };
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -62,6 +71,8 @@ export function RefreshButton({
   };
 
   const ambiguous = preview.data?.status === "ambiguous" ? preview.data : null;
+  // Nothing to look it up by: the person finds the release through the search.
+  const needsSearch = preview.error instanceof ApiError && preview.error.code === "no_barcode";
 
   // "Alles aktuell" needs no dialog, only a note.
   const current = preview.data?.status === "current";
@@ -89,7 +100,18 @@ export function RefreshButton({
             <Text size="sm">{t("refresh.checking")}</Text>
           </Group>
         )}
-        {preview.isError && <Alert color="red">{t("refresh.failed")}</Alert>}
+        {preview.isError && !needsSearch && <Alert color="red">{t("refresh.failed")}</Alert>}
+        {needsSearch && (
+          <Stack gap="sm">
+            <Text size="sm">{t("releaseSearch.refreshHint")}</Text>
+            <ReleaseSearch
+              workspaceId={workspaceId}
+              {...(prefill && { initial: prefill })}
+              pickLabel={t("candidates.pick")}
+              onPick={(candidate) => preview.mutate(candidate.ids)}
+            />
+          </Stack>
+        )}
         {preview.data?.status === "no_data" && <Alert color="yellow">{t("refresh.noData")}</Alert>}
         {ambiguous && (
           <Stack gap="sm">

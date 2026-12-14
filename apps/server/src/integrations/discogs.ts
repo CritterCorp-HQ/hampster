@@ -4,7 +4,12 @@
  * At most 60 requests a minute (`throttles.discogs`).
  */
 import { emptyValues, musicFormat } from "@hampster/core";
-import type { MusicContext, MusicSource, Release } from "./musicbrainz.ts";
+import {
+  type MusicContext,
+  type MusicSource,
+  type Release,
+  splitArtistTitle,
+} from "./musicbrainz.ts";
 import { throttles } from "./throttle.ts";
 import { getText, SourceError } from "./types.ts";
 
@@ -105,6 +110,19 @@ export function createDiscogs(): MusicSource {
     async findByBarcode(barcode, context) {
       const query = new URLSearchParams({ barcode, type: "release", per_page: "25" });
       return parseSearch(await get(`${API}/database/search?${query}`, context));
+    },
+    async search({ catalogueNumber, text }, context) {
+      const params = new URLSearchParams({ type: "release", per_page: "20" });
+      if (catalogueNumber?.trim()) params.set("catno", catalogueNumber.trim());
+      if (text?.trim()) {
+        const split = splitArtistTitle(text);
+        if (split) {
+          params.set("artist", split.artist);
+          params.set("release_title", split.title);
+        } else params.set("q", text.trim());
+      }
+      if (!params.has("catno") && !params.has("q") && !params.has("artist")) return [];
+      return parseSearch(await get(`${API}/database/search?${params}`, context));
     },
     async byId(id, context) {
       if (!/^\d{1,12}$/.test(id)) return null;

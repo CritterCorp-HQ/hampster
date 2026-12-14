@@ -25,3 +25,5 @@ Optional second source for records ([ADR 0107](../adr/0107-routing-by-code-and-t
 - **Out of scope:** importing a Discogs collection (HAM-12), marketplace prices (HAM-7).
 - **Tests:** `capture/routes.test.ts` against hand-written responses in
   `integrations/fixtures/discogs/`.
+- **Search without barcode:** `GET /database/search?type=release&catno=…&artist=…&release_title=…`
+  (or `q=…`), at most 20 hits.

@@ -42,7 +42,7 @@ const MAX_RAW = 400_000;
 
 /** What a lookup hands the form and the form hands back on save (ADR 0105). */
 export const snapshotInput = z.object({
-  barcode: z.string().max(13),
+  barcode: z.string().max(13).nullable(),
   sources: z.array(sourceId).max(SOURCE_IDS.length),
   fetchedAt: z.iso.datetime(),
   values: sourceValuesSchema,
@@ -59,9 +59,16 @@ const lookupInput = z.object({
   type: scanTypeSchema.default("auto"),
 });
 const releaseInput = z.object({
-  code: z.string().max(40),
+  /** Missing for a release found by a search without barcode. */
+  code: z.string().max(40).nullish(),
   releaseIds: releaseIdsSchema,
 });
+const searchInput = z
+  .object({
+    catalogueNumber: z.string().trim().max(100).optional(),
+    text: z.string().trim().max(200).optional(),
+  })
+  .refine((query) => Boolean(query.catalogueNumber || query.text));
 const refreshInput = z.object({ releaseIds: releaseIdsSchema.optional() });
 const coverInput = z.object({
   data: z.string().max(Math.ceil((MAX_COVER_BYTES * 4) / 3) + 4),
@@ -79,7 +86,17 @@ const notFound = { error: "not_found" as const };
 export function lookupRoutes({
   db,
   mw: { requireSession, requireWorkspaceRole },
-  lookup: { sourceRows, locate, locateById, toSnapshot, tokens, checkCredentials, setCredentials },
+  lookup: {
+    sourceRows,
+    locate,
+    locateById,
+    toSnapshot,
+    tokens,
+    search,
+    markOwned,
+    checkCredentials,
+    setCredentials,
+  },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -104,7 +121,7 @@ export function lookupRoutes({
   }
 
   /** What a lookup answers the form with. */
-  function payload(barcode: string, located: Located) {
+  async function payload(workspaceId: string, barcode: string | null, located: Located) {
     if (located.kind === "found") {
       const snapshot = toSnapshot(located.result, new Date());
       if (snapshot)
@@ -123,7 +140,7 @@ export function lookupRoutes({
         status: "ambiguous" as const,
         barcode,
         type: located.type,
-        candidates: located.candidates,
+        candidates: await markOwned(workspaceId, located.candidates),
         total: located.total,
         outcomes: located.outcomes,
       };
@@ -171,7 +188,9 @@ export function lookupRoutes({
               editionId: existing.id,
               title: existing.title,
             });
-          return c.json(payload(barcode, await locate(workspaceId, barcode, type)));
+          return c.json(
+            await payload(workspaceId, barcode, await locate(workspaceId, barcode, type)),
+          );
         },
       )
       // A release the person picked from a candidate list.
@@ -180,14 +199,28 @@ export function lookupRoutes({
         requireWorkspaceRole("editor"),
         jsonBody(releaseInput),
         async (c) => {
-          const barcode = normalizeBarcode(c.req.valid("json").code);
-          if (barcode === null) return c.json({ error: "invalid_barcode" as const }, 400);
-          const located = await locateById(
-            c.get("workspace").id,
-            barcode,
-            c.req.valid("json").releaseIds,
-          );
-          return c.json(payload(barcode, located));
+          const { code, releaseIds } = c.req.valid("json");
+          const barcode = code ? normalizeBarcode(code) : null;
+          if (code && barcode === null) return c.json({ error: "invalid_barcode" as const }, 400);
+          const workspaceId = c.get("workspace").id;
+          const located = await locateById(workspaceId, barcode, releaseIds);
+          return c.json(await payload(workspaceId, barcode, located));
+        },
+      )
+      // The search without barcode: by catalogue number or artist / title.
+      .post(
+        "/:workspaceId/lookup/search",
+        requireWorkspaceRole("editor"),
+        jsonBody(searchInput),
+        async (c) => {
+          const workspaceId = c.get("workspace").id;
+          const found = await search(workspaceId, c.req.valid("json"));
+          return c.json({
+            candidates: await markOwned(workspaceId, found.candidates),
+            total: found.total,
+            outcomes: found.outcomes,
+            unsupported: found.noSources,
+          });
         },
       )
 
@@ -202,8 +235,6 @@ export function lookupRoutes({
           if (!edition) return c.json(notFound, 404);
           const type = edition.type;
           const barcode = edition.barcode;
-          if (!barcode || !(type === "music" || (type === "book" && isIsbn(barcode))))
-            return c.json({ error: "no_barcode" as const }, 400);
 
           const [stored] = await db
             .select()
@@ -220,14 +251,17 @@ export function lookupRoutes({
           const ids: ReleaseIds = body.success
             ? (body.data.releaseIds ?? (old?.releaseIds as ReleaseIds | undefined) ?? {})
             : {};
-          const located: Located =
-            type === "music" && Object.keys(ids).length > 0
-              ? await locateById(workspaceId, barcode, ids)
-              : await locate(workspaceId, barcode, type as SourcedType);
+          // A record without barcode and release IDs can only be found through the search.
+          const known = type === "music" && Object.keys(ids).length > 0;
+          if (!known && !(barcode && (type === "music" || (type === "book" && isIsbn(barcode)))))
+            return c.json({ error: "no_barcode" as const }, 400);
+          const located: Located = known
+            ? await locateById(workspaceId, barcode, ids)
+            : await locate(workspaceId, barcode as string, type as SourcedType);
           if (located.kind === "ambiguous")
             return c.json({
               status: "ambiguous" as const,
-              candidates: located.candidates,
+              candidates: await markOwned(workspaceId, located.candidates),
               total: located.total,
               outcomes: located.outcomes,
             });

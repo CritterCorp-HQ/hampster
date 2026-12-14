@@ -17,6 +17,19 @@ export interface Release {
   raw: string;
 }
 
+/** What a search without barcode looks for; at least one of the two. */
+export interface ReleaseQuery {
+  catalogueNumber?: string | undefined;
+  /** "Artist / Title", or any words of either. */
+  text?: string | undefined;
+}
+
+/** The artist and the title of "Artist / Title" (also with " - "); `null` if it is not that. */
+export function splitArtistTitle(text: string): { artist: string; title: string } | null {
+  const match = /^(.+?)\s+(?:\/|-|–)\s+(.+)$/.exec(text.trim());
+  return match?.[1] && match[2] ? { artist: match[1].trim(), title: match[2].trim() } : null;
+}
+
 export interface MusicContext {
   fetch: typeof fetch;
   timeoutMs: number;
@@ -30,6 +43,8 @@ export interface MusicSource {
   coverHosts: string[];
   /** The releases with this barcode; empty if the source doesn't know it. */
   findByBarcode(barcode: string, context: MusicContext): Promise<Release[]>;
+  /** Releases that fit the query, best first. */
+  search(query: ReleaseQuery, context: MusicContext): Promise<Release[]>;
   /** One release by the source's own ID; `null` if it is gone. */
   byId(id: string, context: MusicContext): Promise<Release | null>;
   /** Sources with credentials: throws a `SourceError` if the credential doesn't work. */
@@ -118,6 +133,23 @@ export function barcodeQuery(barcode: string): string {
     : `barcode:${barcode}`;
 }
 
+const lucene = (text: string) => `"${text.replace(/["\\]/g, " ").trim()}"`;
+
+/** The Lucene query of a search without barcode. */
+export function searchQuery({ catalogueNumber, text }: ReleaseQuery): string {
+  const parts: string[] = [];
+  if (catalogueNumber?.trim()) parts.push(`catno:${lucene(catalogueNumber)}`);
+  if (text?.trim()) {
+    const split = splitArtistTitle(text);
+    parts.push(
+      split
+        ? `artist:${lucene(split.artist)} AND release:${lucene(split.title)}`
+        : `(release:${lucene(text)} OR artist:${lucene(text)})`,
+    );
+  }
+  return parts.join(" AND ");
+}
+
 export function createMusicBrainz(): MusicSource {
   async function get(url: string, { fetch, timeoutMs, throttle }: MusicContext) {
     await (throttle ?? throttles.musicbrainz).wait();
@@ -133,6 +165,12 @@ export function createMusicBrainz(): MusicSource {
         limit: "25",
       });
       return parseSearch(await get(`${API}?${query}`, context));
+    },
+    async search(query, context) {
+      const q = searchQuery(query);
+      if (!q) return [];
+      const params = new URLSearchParams({ query: q, fmt: "json", limit: "20" });
+      return parseSearch(await get(`${API}?${params}`, context));
     },
     async byId(id, context) {
       if (!/^[0-9a-f-]{36}$/.test(id)) return null;

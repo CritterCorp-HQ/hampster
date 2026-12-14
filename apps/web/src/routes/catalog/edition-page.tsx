@@ -204,8 +204,19 @@ function EditionSection({
                   >
                     {t("edition.edit")}
                   </Button>
-                  {edition.barcode && (
-                    <RefreshButton workspaceId={workspaceId} editionId={edition.id} />
+                  {(edition.barcode || edition.type === "music") && (
+                    <RefreshButton
+                      workspaceId={workspaceId}
+                      editionId={edition.id}
+                      prefill={{
+                        ...(typeof edition.details?.catalogueNumber === "string" && {
+                          catalogueNumber: edition.details.catalogueNumber,
+                        }),
+                        text: [edition.creators[0]?.name, edition.title]
+                          .filter(Boolean)
+                          .join(" / "),
+                      }}
+                    />
                   )}
                   {!confirmDelete && (
                     <Button
