@@ -21,15 +21,19 @@ export interface MusicContext {
   fetch: typeof fetch;
   timeoutMs: number;
   throttle?: Throttle | undefined;
+  /** The collection's credential for sources that need one. */
+  token?: string | undefined;
 }
 
 export interface MusicSource {
-  id: "musicbrainz";
+  id: "musicbrainz" | "discogs";
   coverHosts: string[];
   /** The releases with this barcode; empty if the source doesn't know it. */
   findByBarcode(barcode: string, context: MusicContext): Promise<Release[]>;
   /** One release by the source's own ID; `null` if it is gone. */
   byId(id: string, context: MusicContext): Promise<Release | null>;
+  /** Sources with credentials: throws a `SourceError` if the credential doesn't work. */
+  check?(context: MusicContext): Promise<void>;
 }
 
 interface Credit {
@@ -46,6 +50,7 @@ interface MbRelease {
   media?: { format?: string | null }[];
   "release-group"?: { "primary-type"?: string | null };
   "cover-art-archive"?: { front?: boolean };
+  relations?: { url?: { resource?: string } }[];
 }
 
 const COUNTRIES: Record<string, string> = { XW: "Worldwide", XE: "Europe" };
@@ -84,7 +89,13 @@ export function parseRelease(release: MbRelease, raw: string): Release | null {
     release["cover-art-archive"]?.front === false
       ? []
       : [`https://coverartarchive.org/release/${id}/front-500`];
-  return { ids: { musicbrainz: id }, values, coverUrls, raw };
+  // MusicBrainz often links the same release at Discogs.
+  const discogs = release.relations
+    ?.map((r) =>
+      /^https?:\/\/(?:www\.)?discogs\.com\/(?:[\w-]+\/)?release\/(\d+)/.exec(r.url?.resource ?? ""),
+    )
+    .find((m) => m)?.[1];
+  return { ids: { musicbrainz: id, ...(discogs && { discogs }) }, values, coverUrls, raw };
 }
 
 export function parseSearch(body: string): Release[] {
@@ -126,7 +137,7 @@ export function createMusicBrainz(): MusicSource {
     async byId(id, context) {
       if (!/^[0-9a-f-]{36}$/.test(id)) return null;
       const query = new URLSearchParams({
-        inc: "artist-credits+labels+media+release-groups",
+        inc: "artist-credits+labels+media+release-groups+url-rels",
         fmt: "json",
       });
       let body: string;

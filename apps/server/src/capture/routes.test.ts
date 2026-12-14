@@ -8,7 +8,7 @@ import {
   editions,
   scans,
 } from "../db/schema.ts";
-import { createFakeSources } from "../test/fake-sources.ts";
+import { createFakeSources, GOOD_TOKEN } from "../test/fake-sources.ts";
 import { createTestDatabase } from "../test/harness.ts";
 import { createWorld, json, type World } from "../test/world.ts";
 
@@ -351,7 +351,7 @@ describe("data sources", () => {
       (await json<{ allSourcesDisabled: boolean }>(await world.editor.get(`${base()}/scans`)))
         .allSourcesDisabled,
     ).toBe(false);
-    for (const source of ["dnb", "open-library", "google-books", "musicbrainz"])
+    for (const source of ["dnb", "open-library", "google-books", "musicbrainz", "discogs"])
       await world.owner.put(`${base()}/data-sources/${source}`, { enabled: false });
     expect(
       (await json<{ allSourcesDisabled: boolean }>(await world.editor.get(`${base()}/scans`)))
@@ -392,7 +392,11 @@ describe("records", () => {
       details: { catalogueNumber: "PCS 7088", country: "GB", discs: 1 },
     });
     const [snapshot] = await database.db.select().from(editionSnapshots);
-    expect(snapshot?.releaseIds).toEqual({ musicbrainz: "11111111-1111-4111-8111-111111111111" });
+    // MusicBrainz links the Discogs release; its ID is kept even without a Discogs token.
+    expect(snapshot?.releaseIds).toEqual({
+      musicbrainz: "11111111-1111-4111-8111-111111111111",
+      discogs: "1234567",
+    });
   });
 
   it("merges releases that are equal in everything we fill", async () => {
@@ -483,5 +487,123 @@ describe("records", () => {
     expect(preview.differences.map((d) => d.field)).toEqual(["year"]);
     // By ID, not by a barcode search.
     expect(sources.state.requests.filter((h) => h === "musicbrainz.org")).toHaveLength(1);
+  });
+});
+
+describe("Discogs", () => {
+  const GAP = "4011222330017";
+  const AMBIGUOUS_ON_DISCOGS = "4011222330024";
+  const ONLY_DISCOGS = "4011222330031";
+  const ABBEY_ROAD = "6025479247712";
+  const credentials = () => `${base()}/data-sources/discogs/credentials`;
+  const connect = () => world.owner.put(credentials(), { token: GOOD_TOKEN });
+  const added = async () => {
+    const [item] = (await get("/scans")).items;
+    expect(item?.status).toBe("added");
+    const [edition] = await database.db
+      .select()
+      .from(editions)
+      .where(eq(editions.id, item?.editionId ?? ""));
+    return edition;
+  };
+
+  it("is not asked without a token", async () => {
+    await scan(GAP);
+    await world.scanWorker.idle();
+    expect(sources.state.requests).not.toContain("api.discogs.com");
+    expect((await added())?.details).toMatchObject({ catalogueNumber: "LA 001", country: null });
+  });
+
+  it("checks, stores and masks a token, and never returns it", async () => {
+    expect((await world.owner.put(credentials(), { token: "wrong" })).status).toBe(400);
+    expect((await world.editor.put(credentials(), { token: GOOD_TOKEN })).status).toBe(403);
+    const saved = await connect();
+    expect(saved.status).toBe(200);
+    const text = await saved.text();
+    expect(text).not.toContain(GOOD_TOKEN);
+    const list = await json<{
+      sources: { id: string; configured: boolean; tokenHint: string | null }[];
+    }>(await world.owner.get(`${base()}/data-sources`));
+    expect(list.sources.find((s) => s.id === "discogs")).toMatchObject({
+      configured: true,
+      tokenHint: "••••1234",
+    });
+    const [row] = await database.db.select().from(dataSources);
+    expect(row?.credentials).toBeTruthy();
+    expect(row?.credentials).not.toContain(GOOD_TOKEN);
+
+    const removed = await world.owner.delete(credentials());
+    expect(removed.status).toBe(200);
+    expect(
+      (
+        await json<{ sources: { id: string; configured: boolean }[] }>(
+          await world.owner.get(`${base()}/data-sources`),
+        )
+      ).sources.find((s) => s.id === "discogs")?.configured,
+    ).toBe(false);
+  });
+
+  it("fills the gaps MusicBrainz leaves, with the Discogs release of the same catalogue number", async () => {
+    await connect();
+    sources.state.authorizations = [];
+    await scan(GAP);
+    await world.scanWorker.idle();
+    const edition = await added();
+    expect(edition).toMatchObject({ title: "Dritte Welle", publisher: "Label A" });
+    expect(edition?.details).toMatchObject({ country: "Germany", discs: 2 });
+    expect(sources.state.authorizations.every((a) => a === `Discogs token=${GOOD_TOKEN}`)).toBe(
+      true,
+    );
+    const [snapshot] = await database.db.select().from(editionSnapshots);
+    expect(snapshot?.releaseIds).toEqual({
+      musicbrainz: "66666666-6666-4666-8666-666666666666",
+      discogs: "888",
+    });
+    expect(snapshot?.sources).toEqual(expect.arrayContaining(["musicbrainz", "discogs"]));
+  });
+
+  it("follows the Discogs link of MusicBrainz and lets MusicBrainz win per field", async () => {
+    await connect();
+    await scan(ABBEY_ROAD);
+    await world.scanWorker.idle();
+    const edition = await added();
+    // MusicBrainz says GB, Discogs UK.
+    expect(edition?.details).toMatchObject({ country: "GB" });
+    const [snapshot] = await database.db.select().from(editionSnapshots);
+    expect(snapshot?.releaseIds).toMatchObject({ discogs: "1234567" });
+  });
+
+  it("uses no Discogs release when two match", async () => {
+    await connect();
+    await scan(AMBIGUOUS_ON_DISCOGS);
+    await world.scanWorker.idle();
+    const edition = await added();
+    expect(edition?.details).toMatchObject({ country: null });
+    expect((await database.db.select().from(editionSnapshots))[0]?.releaseIds).toEqual({
+      musicbrainz: "77777777-7777-4777-8777-777777777777",
+    });
+  });
+
+  it("takes Discogs' hits as candidates when MusicBrainz doesn't know the barcode", async () => {
+    await connect();
+    await scan(ONLY_DISCOGS);
+    await world.scanWorker.idle();
+    const edition = await added();
+    expect(edition).toMatchObject({ title: "Nur Discogs", publisher: "Indie", year: 1999 });
+    expect((await database.db.select().from(editionSnapshots))[0]?.releaseIds).toEqual({
+      discogs: "950",
+    });
+  });
+
+  it("treats a failing Discogs as a failure of that source only", async () => {
+    await connect();
+    sources.state.behaviour = { discogs: "429" };
+    await scan(GAP);
+    await world.scanWorker.idle();
+    expect((await added())?.title).toBe("Dritte Welle");
+    const list = await json<{ sources: { id: string; lastError: string | null }[] }>(
+      await world.owner.get(`${base()}/data-sources`),
+    );
+    expect(list.sources.find((s) => s.id === "discogs")?.lastError).toContain("429");
   });
 });

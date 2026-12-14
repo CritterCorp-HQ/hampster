@@ -12,6 +12,7 @@ import {
 } from "../catalog/lookup-service.ts";
 import type { Database } from "../db/client.ts";
 import { editions, scans } from "../db/schema.ts";
+import type { SecretBox } from "../lib/secret-box.ts";
 import { addEditionFromResult } from "./add-edition.ts";
 
 export const SCAN_CONCURRENCY = 2;
@@ -44,12 +45,14 @@ export interface ScanWorker {
 export function createScanWorker({
   db,
   fetch,
-  lookup = lookupService({ db, fetch }),
+  secrets,
+  lookup = lookupService({ db, fetch, secrets }),
   concurrency = SCAN_CONCURRENCY,
   log = () => {},
 }: {
   db: Database;
   fetch: typeof globalThis.fetch;
+  secrets: SecretBox;
   lookup?: LookupService;
   concurrency?: number;
   log?: (message: string, error: unknown) => void;

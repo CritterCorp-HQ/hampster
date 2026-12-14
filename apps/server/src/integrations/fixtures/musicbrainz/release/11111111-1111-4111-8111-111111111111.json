@@ -29,5 +29,13 @@
   },
   "cover-art-archive": {
     "front": true
-  }
+  },
+  "relations": [
+    {
+      "type": "discogs",
+      "url": {
+        "resource": "https://www.discogs.com/release/1234567-Abbey-Road"
+      }
+    }
+  ]
 }

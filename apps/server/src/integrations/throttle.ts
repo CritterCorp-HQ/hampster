@@ -33,7 +33,9 @@ export function createThrottle(
   };
 }
 
-/** MusicBrainz allows about one request a second; Discogs follows with HAM-5's second part. */
+/** MusicBrainz allows about one request a second, Discogs 60 a minute. */
 export const throttles = {
   musicbrainz: createThrottle(1000),
+  /** Discogs allows 60 requests a minute with a token. */
+  discogs: createThrottle(1000),
 };

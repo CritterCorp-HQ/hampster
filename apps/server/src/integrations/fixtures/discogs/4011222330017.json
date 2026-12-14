@@ -1,0 +1,38 @@
+{
+  "results": [
+    {
+      "id": 888,
+      "type": "release",
+      "title": "Die Band - Dritte Welle",
+      "year": "2001",
+      "country": "Germany",
+      "label": ["Label A"],
+      "catno": "LA 001",
+      "formats": [
+        {
+          "name": "CD",
+          "qty": "1",
+          "descriptions": ["Album"]
+        }
+      ],
+      "cover_image": "https://i.discogs.com/888.jpg"
+    },
+    {
+      "id": 889,
+      "type": "release",
+      "title": "Die Band - Dritte Welle",
+      "year": "2002",
+      "country": "Austria",
+      "label": ["Label A"],
+      "catno": "LA 999",
+      "formats": [
+        {
+          "name": "CD",
+          "qty": "1",
+          "descriptions": ["Album"]
+        }
+      ],
+      "cover_image": "https://i.discogs.com/889.jpg"
+    }
+  ]
+}

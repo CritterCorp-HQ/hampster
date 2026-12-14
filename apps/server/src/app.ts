@@ -59,9 +59,10 @@ export function createApi({
   updater,
   fetch,
   proxies = trustedProxies([]),
-  scanWorker = createScanWorker({ db, fetch }),
+  secrets,
+  scanWorker = createScanWorker({ db, fetch, secrets }),
 }: AppDeps) {
-  const lookup = lookupService({ db, fetch });
+  const lookup = lookupService({ db, fetch, secrets });
   const mw = authMiddleware({ auth, db });
   const { requireSession, requireInstanceOwner } = mw;
 

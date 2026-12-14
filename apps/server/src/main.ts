@@ -40,6 +40,7 @@ const secrets = new SecretBox(config.APP_SECRET);
 const scanWorker = createScanWorker({
   db,
   fetch: globalThis.fetch,
+  secrets,
   log: (message, error) => log.error({ error }, message),
 });
 const app = createApp({

@@ -6,7 +6,7 @@ Record data and covers by barcode ([ADR 0105](../adr/0105-source-snapshot-and-co
 
 - **Interface:** search `GET https://musicbrainz.org/ws/2/release?query=barcode:<EAN-13>&fmt=json&limit=25`
   (an EAN with a leading zero also searches the UPC-A form), one release
-  `GET /ws/2/release/<MBID>?inc=artist-credits+labels+media+release-groups&fmt=json`.
+  `GET /ws/2/release/<MBID>?inc=artist-credits+labels+media+release-groups+url-rels&fmt=json`; a Discogs URL relation gives the Discogs release ID.
 - **Access:** no key, always on (switchable per collection). Every request sends the User-Agent
   with contact information MusicBrainz requires. At most **one request a second** for the whole
   server process (`throttles.musicbrainz`); the 5 s timeout starts when the request is sent.

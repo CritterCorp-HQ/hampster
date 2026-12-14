@@ -155,7 +155,8 @@ export function createTestApp(
   const secrets = new SecretBox("test-secret-test-secret-test-secret-00");
   // The request rate of the real sources is tested on its own (throttle.test.ts).
   throttles.musicbrainz.setInterval(0);
-  const scanWorker = createScanWorker({ db, fetch });
+  throttles.discogs.setInterval(0);
+  const scanWorker = createScanWorker({ db, fetch, secrets });
   const app = createApp({
     db,
     auth,

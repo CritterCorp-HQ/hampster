@@ -461,6 +461,7 @@ describe("source settings", () => {
       ["open-library", true],
       ["google-books", true],
       ["musicbrainz", true],
+      ["discogs", true],
     ]);
     await world.owner.put(`/workspaces/${world.home}/data-sources/google-books`, {
       enabled: false,

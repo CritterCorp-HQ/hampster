@@ -1,0 +1,33 @@
+{
+  "count": 1,
+  "offset": 0,
+  "releases": [
+    {
+      "id": "77777777-7777-4777-8777-777777777777",
+      "title": "Doppelt",
+      "date": "2005",
+      "artist-credit": [
+        {
+          "name": "Duo",
+          "artist": {
+            "name": "Duo"
+          }
+        }
+      ],
+      "label-info": [
+        {
+          "catalog-number": "ABC 1",
+          "label": {
+            "name": "Label B"
+          }
+        }
+      ],
+      "release-group": {
+        "primary-type": "Album"
+      },
+      "cover-art-archive": {
+        "front": true
+      }
+    }
+  ]
+}
