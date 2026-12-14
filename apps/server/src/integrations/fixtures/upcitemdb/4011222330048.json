@@ -1,0 +1,14 @@
+{
+  "code": "OK",
+  "total": 1,
+  "offset": 0,
+  "items": [
+    {
+      "ean": "4011222330048",
+      "title": "Die Band - Dritte Welle (Audio CD)",
+      "category": "Media > Music",
+      "brand": "",
+      "images": ["https://m.media-amazon.com/images/I/cover.jpg"]
+    }
+  ]
+}

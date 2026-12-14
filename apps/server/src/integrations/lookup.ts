@@ -3,9 +3,9 @@
  * what they answer (ADR 0105). A failing source is skipped for this lookup and reported.
  */
 import {
-  BOOK_SOURCES,
   mergeSources,
   type ReleaseIds,
+  SOURCES_OF_TYPE,
   type SourceId,
   type SourceValues,
   type ValueField,
@@ -16,13 +16,16 @@ import { dnb } from "./dnb.ts";
 import { googleBooks } from "./google-books.ts";
 import { openLibrary } from "./open-library.ts";
 import { type BookSource, SourceError, type SourceResult } from "./types.ts";
+import { upcitemdb } from "./upcitemdb.ts";
 
-type BookSourceId = (typeof BOOK_SOURCES)[number];
+type CodeSourceId = (typeof SOURCES_OF_TYPE)["book" | "film"][number];
 
-export const SOURCES: Record<BookSourceId, BookSource> = {
+/** The sources that are asked with the code alone (books by ISBN, films by EAN). */
+export const SOURCES: Record<CodeSourceId, BookSource> = {
   dnb,
   "open-library": openLibrary,
   "google-books": googleBooks,
+  upcitemdb,
 };
 
 export const SOURCE_TIMEOUT_MS = 5000;
@@ -50,30 +53,38 @@ function failure(error: unknown): string {
   return "Unexpected error";
 }
 
-export async function lookupBook({
+export async function lookupByCode({
   code,
+  family,
   enabled,
+  accept = () => true,
   fetch,
   timeoutMs = SOURCE_TIMEOUT_MS,
 }: {
   code: string;
+  family: "book" | "film";
   enabled: readonly SourceId[];
+  /** A source whose result is not accepted counts as not knowing the code. */
+  accept?: (result: SourceResult) => boolean;
   fetch: typeof globalThis.fetch;
   timeoutMs?: number;
 }): Promise<LookupResult> {
-  const sources = BOOK_SOURCES.filter((id) => enabled.includes(id));
+  const sources = SOURCES_OF_TYPE[family].filter((id) => enabled.includes(id));
 
   const settled = await Promise.all(
     sources.map(async (id) => {
       const source = SOURCES[id];
-      const signal = AbortSignal.timeout(timeoutMs);
       let result: SourceResult | null;
       try {
+        // The timeout starts with the request, not while it waits for its turn.
+        await source.throttle?.wait();
+        const signal = AbortSignal.timeout(timeoutMs);
         result = await source.lookup(code, { fetch, signal });
       } catch (error) {
         return { id, outcome: { id, status: "error", message: failure(error) } as SourceOutcome };
       }
-      if (!result) return { id, outcome: { id, status: "not_found" } as SourceOutcome };
+      if (!result || !accept(result))
+        return { id, outcome: { id, status: "not_found" } as SourceOutcome };
       const covers = await Promise.all(
         result.coverUrls.map((url) =>
           fetchCover(url, source.coverHosts, fetch, AbortSignal.timeout(timeoutMs)),

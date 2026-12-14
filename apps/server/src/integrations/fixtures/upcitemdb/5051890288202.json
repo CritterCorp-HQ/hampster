@@ -1,0 +1,14 @@
+{
+  "code": "OK",
+  "total": 1,
+  "offset": 0,
+  "items": [
+    {
+      "ean": "5051890288202",
+      "title": "Mad Max: Fury Road [Blu-ray]",
+      "category": "Media > DVDs & Movies",
+      "brand": "",
+      "images": ["https://m.media-amazon.com/images/I/cover.jpg"]
+    }
+  ]
+}

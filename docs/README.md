@@ -17,6 +17,7 @@
 | [integrations/google-books.md](integrations/google-books.md) | Book data and covers from Google Books                                       |
 | [integrations/musicbrainz.md](integrations/musicbrainz.md)   | Record data and covers from MusicBrainz                                      |
 | [integrations/discogs.md](integrations/discogs.md)           | Record data from Discogs (optional, token)                                   |
+| [integrations/upcitemdb.md](integrations/upcitemdb.md)       | Film release data from UPCitemdb (EAN to retail title)                       |
 
 The app's own domain gets its documents under `domain/` (model, rules, screens) and
 `integrations/` (one per external service), linked here.

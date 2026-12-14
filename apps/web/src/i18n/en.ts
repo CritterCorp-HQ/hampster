@@ -391,6 +391,7 @@ export const en: Translation = {
       hint: "Automatic: an ISBN goes to the books, any other code to the records.",
       auto: "Automatic",
       book: "Book",
+      film: "Film",
       music: "Music",
     },
     status: {
@@ -582,6 +583,7 @@ export const en: Translation = {
     "google-books": "Google Books",
     musicbrainz: "MusicBrainz",
     discogs: "Discogs",
+    upcitemdb: "UPCitemdb",
   },
   attribution: "Data from {{sources}} · retrieved on {{date}}",
   refresh: {

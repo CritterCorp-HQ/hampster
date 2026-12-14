@@ -8,7 +8,7 @@ import sharp from "sharp";
 /** The token the fake Discogs accepts. */
 export const GOOD_TOKEN = "good-token-1234";
 
-type SourceName = "dnb" | "open-library" | "google-books" | "musicbrainz" | "discogs";
+type SourceName = "dnb" | "open-library" | "google-books" | "musicbrainz" | "discogs" | "upcitemdb";
 
 const fixture = (path: string) => {
   try {
@@ -88,6 +88,15 @@ export async function createFakeSources() {
         fixture(`musicbrainz/${code}.json`) ?? fixture("musicbrainz/not-found.json"),
       );
     }
+    if (u.host === "api.upcitemdb.com") {
+      const mode = state.behaviour.upcitemdb;
+      if (mode === "429") return new Response("{}", { status: 429 });
+      if (mode === "timeout") throw new DOMException("The operation timed out", "TimeoutError");
+      const code = u.searchParams.get("upc") ?? "";
+      return new Response(fixture(`upcitemdb/${code}.json`) ?? fixture("upcitemdb/not-found.json"));
+    }
+    if (u.host === "m.media-amazon.com")
+      return new Response(new Uint8Array(cover), { headers: { "content-type": "image/png" } });
     if (u.host === "api.discogs.com") {
       state.authorizations.push(new Headers(init?.headers).get("authorization") ?? "");
       const mode = state.behaviour.discogs;

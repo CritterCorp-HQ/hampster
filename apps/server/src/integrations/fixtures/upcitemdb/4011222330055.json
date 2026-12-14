@@ -1,0 +1,14 @@
+{
+  "code": "OK",
+  "total": 1,
+  "offset": 0,
+  "items": [
+    {
+      "ean": "4011222330055",
+      "title": "Duo - Doppelt Live [DVD]",
+      "category": "Media > DVDs & Movies",
+      "brand": "",
+      "images": ["https://m.media-amazon.com/images/I/cover.jpg"]
+    }
+  ]
+}

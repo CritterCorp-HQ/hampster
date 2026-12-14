@@ -1,10 +1,13 @@
 import type { SourceId, SourceValues } from "@hampster/core";
+import type { Throttle } from "./throttle.ts";
 
 /** What one source delivers for an ISBN. */
 export interface SourceResult {
   values: SourceValues;
   /** Candidate cover URLs, best first; only fetched from the source's known hosts. */
   coverUrls: string[];
+  /** Set by a source that can tell the code is a film on disc (a retail title in a barcode API). */
+  kind?: "film" | undefined;
   /** The response as received, kept in the edition's snapshot (blurb, series, … for later). */
   raw: string;
 }
@@ -22,6 +25,8 @@ export interface BookSource {
   id: SourceId;
   /** Hosts this source's covers may come from (`*.host` matches subdomains). */
   coverHosts: string[];
+  /** Spaces the source's requests (one per process, shared by all collections). */
+  throttle?: Throttle | undefined;
   /** `null`: the source doesn't know the book. Throws `SourceError` on any failure. */
   lookup(isbn: string, context: SourceContext): Promise<SourceResult | null>;
 }

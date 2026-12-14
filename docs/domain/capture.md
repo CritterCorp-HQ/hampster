@@ -33,8 +33,8 @@ Scans still `waiting` or `processing` at server start are resumed. Finished scan
 ## Type choice and records (HAM-5)
 
 Under "Für alle Exemplare" the capture screen has a type choice: Automatisch (default), Buch,
-Musik; remembered per browser, stored per scan. Automatisch sends an ISBN to the book sources and
-any other EAN to MusicBrainz; a fixed type asks only that type's sources, so a CD with an ISBN
+Musik, Film; remembered per browser, stored per scan. Automatisch sends an ISBN to the book sources and
+any other EAN to the record and film sources (if both answer, the scan is `ambiguous`); a fixed type asks only that type's sources, so a CD with an ISBN
 goes to the record sources ([ADR 0107](../adr/0107-routing-by-code-and-type-candidates-instead-of-guessing.md)).
 Releases equal in every field we fill are merged; one left is added at once, several become an
 `ambiguous` entry whose candidates (cover, label, catalogue number, country, year, format) the

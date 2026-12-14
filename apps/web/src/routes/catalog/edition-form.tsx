@@ -110,6 +110,9 @@ export function draftFromLookup(
     catalogueNumber?: string | null | undefined;
     country?: string | null | undefined;
     discs?: number | null | undefined;
+    editionName?: string | null | undefined;
+    runningTime?: number | null | undefined;
+    ageRating?: string | null | undefined;
   },
   barcode: string,
   type: MediaType = "book",
@@ -135,7 +138,14 @@ export function draftFromLookup(
             ["country", values.country],
             ["discs", values.discs],
           ]
-        : [["pages", values.pages]]
+        : type === "film"
+          ? [
+              ["editionName", values.editionName],
+              ["runningTime", values.runningTime],
+              ["ageRating", values.ageRating],
+              ["discs", values.discs],
+            ]
+          : [["pages", values.pages]]
       )
         .filter(([, value]) => value !== null && value !== undefined)
         .map(([key, value]) => [key, String(value)]),

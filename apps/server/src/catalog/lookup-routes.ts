@@ -253,7 +253,13 @@ export function lookupRoutes({
             : {};
           // A record without barcode and release IDs can only be found through the search.
           const known = type === "music" && Object.keys(ids).length > 0;
-          if (!known && !(barcode && (type === "music" || (type === "book" && isIsbn(barcode)))))
+          if (
+            !known &&
+            !(
+              barcode &&
+              (type === "music" || type === "film" || (type === "book" && isIsbn(barcode)))
+            )
+          )
             return c.json({ error: "no_barcode" as const }, 400);
           const located: Located = known
             ? await locateById(workspaceId, barcode, ids)

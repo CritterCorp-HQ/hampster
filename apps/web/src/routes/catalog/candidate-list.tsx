@@ -10,6 +10,8 @@ import { useTranslation } from "react-i18next";
 export interface CandidateView {
   values: Partial<SourceValues> & Pick<SourceValues, "title">;
   coverUrl: string | null;
+  /** Which family of sources found it, when a code can be several things. */
+  type?: string | undefined;
   /** The edition of this collection that already has this release. */
   owned?: { editionId: string; title: string } | null;
 }
@@ -39,6 +41,7 @@ export function CandidateList({
         const { values } = candidate;
         const facts = [
           values.publisher,
+          values.editionName,
           values.catalogueNumber,
           values.country,
           values.year,
@@ -68,9 +71,16 @@ export function CandidateList({
               <IconDisc size={48} stroke={1} />
             )}
             <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
-              <Text size="sm" fw={500}>
-                {values.title}
-              </Text>
+              <Group gap={6} wrap="nowrap">
+                <Text size="sm" fw={500}>
+                  {values.title}
+                </Text>
+                {candidate.type && (
+                  <Badge size="xs" variant="outline" color="gray">
+                    {t(`mediaTypes.${candidate.type as "film"}`)}
+                  </Badge>
+                )}
+              </Group>
               <Text size="xs" c="dimmed">
                 {facts.join(" · ")}
               </Text>

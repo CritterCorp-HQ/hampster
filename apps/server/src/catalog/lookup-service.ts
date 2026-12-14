@@ -19,7 +19,7 @@ import type { Database } from "../db/client.ts";
 import { dataSources, editionSnapshots, editions } from "../db/schema.ts";
 import {
   type LookupResult,
-  lookupBook,
+  lookupByCode,
   SOURCE_TIMEOUT_MS,
   type SourceOutcome,
 } from "../integrations/lookup.ts";
@@ -42,11 +42,13 @@ export const isIsbn = (barcode: string) => barcode.startsWith("978") || barcode.
  * The type whose sources are asked: a fixed type whatever the code looks like, `auto` by the
  * code (an ISBN to the book sources, any other EAN to the record sources).
  */
-export const sourcedTypeOf = (code: string, type: ScanType = "auto"): SourcedType =>
-  type !== "auto" ? type : isIsbn(code) ? "book" : "music";
+export const sourcedTypesOf = (code: string, type: ScanType = "auto"): SourcedType[] =>
+  type !== "auto" ? [type] : isIsbn(code) ? ["book"] : ["music", "film"];
 
 /** A release of an `ambiguous` result, as it is kept with the scan and shown in a list. */
 export interface ScanCandidate {
+  /** Which family of sources found it (a code can be a record or a film). */
+  type: SourcedType;
   ids: ReleaseIds;
   values: SourceValues;
   coverUrl: string | null;
@@ -138,9 +140,21 @@ export function lookupService({
   }
 
   /** Asks the enabled book sources and records each one's outcome. */
-  async function ask(workspaceId: string, code: string): Promise<LookupResult> {
-    const enabled = await enabledSources(workspaceId, "book");
-    const result = await lookupBook({ code, enabled, fetch });
+  async function ask(
+    workspaceId: string,
+    code: string,
+    family: "book" | "film" = "book",
+    auto = false,
+  ): Promise<LookupResult> {
+    const enabled = await enabledSources(workspaceId, family);
+    const result = await lookupByCode({
+      code,
+      family,
+      enabled,
+      // Under "Automatisch" a barcode API's answer only counts when it is about a film on disc.
+      ...(family === "film" && auto && { accept: (found) => found.kind === "film" }),
+      fetch,
+    });
     await record(workspaceId, result.outcomes);
     return result;
   }
@@ -154,12 +168,52 @@ export function lookupService({
     code: string,
     type: ScanType = "auto",
   ): Promise<Located> {
-    const family = sourcedTypeOf(code, type);
+    const families = sourcedTypesOf(code, type);
+    const located = await Promise.all(
+      families.map((family) => locateFamily(workspaceId, code, family, type === "auto")),
+    );
+    const answered = located.filter((l) => l.kind !== "none");
+    const [first, ...others] = answered;
+    if (!first)
+      return {
+        kind: "none",
+        type: families[0] ?? "book",
+        outcomes: located.flatMap((l) => (l.kind === "none" ? l.outcomes : [])),
+        noSources: located.every((l) => l.kind === "none" && l.noSources),
+      };
+    if (others.length === 0) return first;
+
+    // Several families answered (a music DVD): a person decides which one it is (ADR 0107).
+    const candidates = answered.flatMap((l) =>
+      l.kind === "ambiguous"
+        ? l.candidates
+        : l.kind === "found"
+          ? [{ ids: l.result.releaseIds, values: l.result.values, coverUrl: null, type: l.type }]
+          : [],
+    );
+    return {
+      kind: "ambiguous",
+      type: first.type,
+      candidates: candidates.slice(0, MAX_SCAN_CANDIDATES),
+      total: answered.reduce((n, l) => n + (l.kind === "ambiguous" ? l.total : 1), 0),
+      outcomes: settleOutcomes(
+        answered.flatMap((l) => (l.kind === "found" ? l.result.outcomes : l.outcomes)),
+      ),
+    };
+  }
+
+  /** What one family of sources makes of a code. */
+  async function locateFamily(
+    workspaceId: string,
+    code: string,
+    family: SourcedType,
+    auto: boolean,
+  ): Promise<Located> {
     const enabled = await enabledSources(workspaceId, family);
     if (enabled.length === 0) return { kind: "none", type: family, outcomes: [], noSources: true };
 
-    if (family === "book") {
-      const result = await ask(workspaceId, code);
+    if (family === "book" || family === "film") {
+      const result = await ask(workspaceId, code, family, auto);
       return result.outcomes.some((o) => o.status === "ok")
         ? { kind: "found", type: family, result }
         : { kind: "none", type: family, outcomes: result.outcomes, noSources: false };
@@ -207,6 +261,8 @@ export function lookupService({
     ids: ReleaseIds,
     type: SourcedType = "music",
   ): Promise<Located> {
+    // Films and books are looked up by their code; a picked one asks again.
+    if (type !== "music") return code ? locateFamily(workspaceId, code, type, false) : none(type);
     const enabled = await enabledSources(workspaceId, type);
     if (enabled.length === 0) return { kind: "none", type, outcomes: [], noSources: true };
     const { candidate, outcomes } = await findMusicById({
@@ -238,6 +294,13 @@ export function lookupService({
       releaseIds: result.releaseIds,
     };
   };
+
+  const none = (type: SourcedType): Located => ({
+    kind: "none",
+    type,
+    outcomes: [],
+    noSources: false,
+  });
 
   /** The releases that fit a catalogue number or artist/title (no barcode needed). */
   async function search(workspaceId: string, query: ReleaseQuery) {
@@ -328,6 +391,7 @@ const toScanCandidate = (candidate: {
   values: SourceValues;
   covers: { url: string }[];
 }): ScanCandidate => ({
+  type: "music",
   ids: candidate.ids,
   values: candidate.values,
   coverUrl: candidate.covers[0]?.url ?? null,

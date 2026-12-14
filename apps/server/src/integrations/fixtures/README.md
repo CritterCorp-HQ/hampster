@@ -12,3 +12,6 @@ Responses of the three sources, as the integrations' tests replay them (no netwo
   `release/<id>.json`). `4011222330017`, `…24`, `…31` (see `capture/routes.test.ts`): MusicBrainz knows
   the release but not country and discs, which Discogs fills; two Discogs releases with the same
   catalogue number, so none is used; only Discogs knows the barcode.
+- `upcitemdb/*.json`: hand-written in the documented format; the titles of the two real German
+  Blu-rays (`4042564196405`, `5051890288202`) are as UPCitemdb lists them, the others are made up
+  (`4011222330048`: a CD, `…55`: a concert DVD that MusicBrainz knows too).

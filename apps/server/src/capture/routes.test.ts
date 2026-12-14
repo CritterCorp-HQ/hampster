@@ -351,7 +351,14 @@ describe("data sources", () => {
       (await json<{ allSourcesDisabled: boolean }>(await world.editor.get(`${base()}/scans`)))
         .allSourcesDisabled,
     ).toBe(false);
-    for (const source of ["dnb", "open-library", "google-books", "musicbrainz", "discogs"])
+    for (const source of [
+      "dnb",
+      "open-library",
+      "google-books",
+      "musicbrainz",
+      "discogs",
+      "upcitemdb",
+    ])
       await world.owner.put(`${base()}/data-sources/${source}`, { enabled: false });
     expect(
       (await json<{ allSourcesDisabled: boolean }>(await world.editor.get(`${base()}/scans`)))
@@ -463,7 +470,7 @@ describe("records", () => {
   });
 
   it("puts a failing MusicBrainz into the queue as unreachable", async () => {
-    sources.state.behaviour = { musicbrainz: "429" };
+    sources.state.behaviour = { musicbrainz: "429", upcitemdb: "429" };
     await scan(ABBEY_ROAD);
     await world.scanWorker.idle();
     const [entry] = (await get("/scans/queue")).items;
@@ -764,5 +771,110 @@ describe("search without barcode", () => {
     expect(await countOf(copies)).toBe(copies0 + 1);
     expect(await countOf(editions)).toBe(1);
     expect(await statusOf(entry?.id ?? "")).toBe("resolved");
+  });
+});
+
+describe("films", () => {
+  const STAN_AND_OLLIE = "4042564196405";
+  const MAD_MAX = "5051890288202";
+  const CD = "4011222330048";
+  const CONCERT_DVD = "4011222330055";
+
+  const addedEdition = async () => {
+    const [item] = (await get("/scans")).items;
+    expect(item?.status).toBe("added");
+    const [edition] = await database.db
+      .select()
+      .from(editions)
+      .where(eq(editions.id, item?.editionId ?? ""));
+    return edition;
+  };
+
+  it("adds a film from the cleaned retail title: format, discs, edition name and cover", async () => {
+    await scan(STAN_AND_OLLIE);
+    await world.scanWorker.idle();
+    const edition = await addedEdition();
+    expect(edition).toMatchObject({
+      type: "film",
+      title: "Stan & Ollie",
+      format: "bluray",
+      barcode: STAN_AND_OLLIE,
+    });
+    expect(edition?.details).toMatchObject({
+      editionName: "Limited Collector's Edition",
+      discs: 3,
+    });
+    expect(await database.db.select().from(editionCovers)).toHaveLength(1);
+    expect((await database.db.select().from(editionSnapshots))[0]?.sources).toEqual(["upcitemdb"]);
+    // A film is no record: MusicBrainz was asked, UPCitemdb answered.
+    expect(sources.state.requests).toContain("api.upcitemdb.com");
+  });
+
+  it("puts a barcode that is no film (and no record) into 'no data' under Automatisch", async () => {
+    await scan(CD);
+    await world.scanWorker.idle();
+    expect((await get("/scans")).items[0]?.status).toBe("no_data");
+  });
+
+  it("takes any retail title when the type is a film", async () => {
+    await scan(CD, { type: "film" });
+    await world.scanWorker.idle();
+    expect(sources.state.requests).not.toContain("musicbrainz.org");
+    const edition = await addedEdition();
+    expect(edition).toMatchObject({ type: "film", title: "Die Band - Dritte Welle (Audio CD)" });
+  });
+
+  it("asks only the film sources when the type is a film, and never them for an ISBN", async () => {
+    await scan(MAD_MAX, { type: "film" });
+    await world.scanWorker.idle();
+    expect(sources.state.requests).toEqual(["api.upcitemdb.com", "m.media-amazon.com"]);
+
+    sources.state.requests = [];
+    await scan(MORT);
+    await world.scanWorker.idle();
+    expect(sources.state.requests).not.toContain("api.upcitemdb.com");
+  });
+
+  it("lets a person decide when a record source and a film source both answer", async () => {
+    await scan(CONCERT_DVD);
+    await world.scanWorker.idle();
+    const [entry] = (await get("/scans/queue")).items as unknown as {
+      id: string;
+      status: string;
+      candidates: { total: number; items: { type: string; values: { title: string } }[] };
+    }[];
+    expect(entry?.status).toBe("ambiguous");
+    expect(entry?.candidates.items.map((c) => c.type).sort()).toEqual(["film", "music"]);
+    expect(await countOf(editions)).toBe(0);
+
+    const index = entry?.candidates.items.findIndex((c) => c.type === "film") ?? -1;
+    const picked = await world.editor.post(`${base()}/scans/${entry?.id}/pick`, { index });
+    expect(picked.status).toBe(200);
+    const [edition] = await database.db.select().from(editions);
+    expect(edition).toMatchObject({ type: "film", title: "Duo - Doppelt Live", format: "dvd" });
+  });
+
+  it("puts a failing barcode API into the queue as unreachable", async () => {
+    sources.state.behaviour = { upcitemdb: "429", musicbrainz: "429" };
+    await scan(STAN_AND_OLLIE);
+    await world.scanWorker.idle();
+    const [entry] = (await get("/scans/queue")).items;
+    expect(entry?.status).toBe("unreachable");
+    expect(entry?.detail).toContain("upcitemdb");
+  });
+
+  it("refreshes a film by its EAN", async () => {
+    await scan(MAD_MAX);
+    await world.scanWorker.idle();
+    const [item] = (await get("/scans")).items;
+    await database.db
+      .update(editions)
+      .set({ title: "Mad Max" })
+      .where(eq(editions.id, item?.editionId ?? ""));
+    const preview = await json<{ status: string; differences: { field: string }[] }>(
+      await world.editor.post(`${base()}/editions/${item?.editionId}/refresh`),
+    );
+    expect(preview.status).toBe("differences");
+    expect(preview.differences.map((d) => d.field)).toEqual(["title"]);
   });
 });
