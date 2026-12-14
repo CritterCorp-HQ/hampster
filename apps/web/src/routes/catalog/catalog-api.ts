@@ -184,10 +184,11 @@ export async function lookupRelease(
   workspaceId: string,
   code: string | null,
   releaseIds: Record<string, string>,
+  type: "music" | "film" = "music",
 ) {
   const res = await api.workspaces[":workspaceId"].lookup.release.$post({
     param: { workspaceId },
-    json: { code, releaseIds },
+    json: { code, releaseIds, type },
   });
   if (!res.ok) return failure(res);
   return res.json();

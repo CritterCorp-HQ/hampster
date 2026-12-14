@@ -157,6 +157,7 @@ export function createTestApp(
   throttles.musicbrainz.setInterval(0);
   throttles.discogs.setInterval(0);
   throttles.upcitemdb.setInterval(0);
+  throttles.tmdb.setInterval(0);
   const scanWorker = createScanWorker({ db, fetch, secrets });
   const app = createApp({
     db,

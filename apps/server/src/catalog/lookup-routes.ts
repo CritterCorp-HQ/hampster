@@ -62,6 +62,8 @@ const releaseInput = z.object({
   /** Missing for a release found by a search without barcode. */
   code: z.string().max(40).nullish(),
   releaseIds: releaseIdsSchema,
+  /** Films are looked up by their code and the TMDb ID; records by their release IDs. */
+  type: z.enum(["music", "film"]).default("music"),
 });
 const searchInput = z
   .object({
@@ -120,6 +122,13 @@ export function lookupRoutes({
     });
   }
 
+  function baseOf(result: LookupResult) {
+    const snapshot = toSnapshot(result, new Date());
+    return snapshot
+      ? { values: result.values, cover: coverPayload(result), snapshot, outcomes: result.outcomes }
+      : null;
+  }
+
   /** What a lookup answers the form with. */
   async function payload(workspaceId: string, barcode: string | null, located: Located) {
     if (located.kind === "found") {
@@ -143,6 +152,8 @@ export function lookupRoutes({
         candidates: await markOwned(workspaceId, located.candidates),
         total: located.total,
         outcomes: located.outcomes,
+        // Films: the retail title's values fill the form while the person picks ("Keiner davon").
+        base: located.base ? baseOf(located.base) : null,
       };
     return {
       status: "not_found" as const,
@@ -199,11 +210,11 @@ export function lookupRoutes({
         requireWorkspaceRole("editor"),
         jsonBody(releaseInput),
         async (c) => {
-          const { code, releaseIds } = c.req.valid("json");
+          const { code, releaseIds, type } = c.req.valid("json");
           const barcode = code ? normalizeBarcode(code) : null;
           if (code && barcode === null) return c.json({ error: "invalid_barcode" as const }, 400);
           const workspaceId = c.get("workspace").id;
-          const located = await locateById(workspaceId, barcode, releaseIds);
+          const located = await locateById(workspaceId, barcode, releaseIds, type);
           return c.json(await payload(workspaceId, barcode, located));
         },
       )
@@ -252,7 +263,10 @@ export function lookupRoutes({
             ? (body.data.releaseIds ?? (old?.releaseIds as ReleaseIds | undefined) ?? {})
             : {};
           // A record without barcode and release IDs can only be found through the search.
-          const known = type === "music" && Object.keys(ids).length > 0;
+          // Records are found again by their release IDs, films by the TMDb ID.
+          const known =
+            (type === "music" && Object.keys(ids).length > 0) ||
+            (type === "film" && Boolean(ids.tmdb));
           if (
             !known &&
             !(
@@ -262,7 +276,7 @@ export function lookupRoutes({
           )
             return c.json({ error: "no_barcode" as const }, 400);
           const located: Located = known
-            ? await locateById(workspaceId, barcode, ids)
+            ? await locateById(workspaceId, barcode, ids, type as SourcedType)
             : await locate(workspaceId, barcode as string, type as SourcedType);
           if (located.kind === "ambiguous")
             return c.json({

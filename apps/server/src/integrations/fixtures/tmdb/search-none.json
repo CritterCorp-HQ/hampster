@@ -1,0 +1,13 @@
+{
+  "page": 1,
+  "results": [
+    {
+      "id": 1,
+      "title": "Something Else Entirely",
+      "original_title": "Something Else Entirely",
+      "release_date": "2001-01-01",
+      "poster_path": "/p1.jpg"
+    }
+  ],
+  "total_results": 1
+}

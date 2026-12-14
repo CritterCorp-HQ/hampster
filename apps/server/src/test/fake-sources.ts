@@ -7,8 +7,17 @@ import sharp from "sharp";
 
 /** The token the fake Discogs accepts. */
 export const GOOD_TOKEN = "good-token-1234";
+/** The key the fake TMDb accepts. */
+export const GOOD_TMDB_KEY = "tmdb-key-1234";
 
-type SourceName = "dnb" | "open-library" | "google-books" | "musicbrainz" | "discogs" | "upcitemdb";
+type SourceName =
+  | "dnb"
+  | "open-library"
+  | "google-books"
+  | "musicbrainz"
+  | "discogs"
+  | "upcitemdb"
+  | "tmdb";
 
 const fixture = (path: string) => {
   try {
@@ -28,6 +37,8 @@ export async function createFakeSources() {
     /** `"429"` / `"timeout"`: that source fails. */
     behaviour: {} as Partial<Record<SourceName, "429" | "timeout">>,
     requests: [] as string[],
+    /** The `api_key` of every TMDb request. */
+    tmdbKeys: [] as string[],
     /** The `Authorization` header of every Discogs request. */
     authorizations: [] as string[],
   };
@@ -95,7 +106,31 @@ export async function createFakeSources() {
       const code = u.searchParams.get("upc") ?? "";
       return new Response(fixture(`upcitemdb/${code}.json`) ?? fixture("upcitemdb/not-found.json"));
     }
-    if (u.host === "m.media-amazon.com")
+    if (u.host === "api.themoviedb.org") {
+      const mode = state.behaviour.tmdb;
+      if (mode === "429") return new Response("{}", { status: 429 });
+      if (mode === "timeout") throw new DOMException("The operation timed out", "TimeoutError");
+      const key = u.searchParams.get("api_key");
+      state.tmdbKeys.push(key ?? "");
+      if (key !== GOOD_TMDB_KEY) return new Response("{}", { status: 401 });
+      if (u.pathname === "/3/configuration") return new Response("{}");
+      const id = /\/movie\/(\d+)/.exec(u.pathname)?.[1];
+      if (id) {
+        const body = fixture(`tmdb/movie/${id}.json`);
+        return new Response(body ?? "{}", { status: body ? 200 : 404 });
+      }
+      const query = (u.searchParams.get("query") ?? "").toLowerCase();
+      return new Response(
+        fixture(
+          query.startsWith("stan")
+            ? "tmdb/search-stan.json"
+            : query.startsWith("dune")
+              ? "tmdb/search-dune.json"
+              : "tmdb/search-none.json",
+        ),
+      );
+    }
+    if (u.host === "m.media-amazon.com" || u.host === "image.tmdb.org")
       return new Response(new Uint8Array(cover), { headers: { "content-type": "image/png" } });
     if (u.host === "api.discogs.com") {
       state.authorizations.push(new Headers(init?.headers).get("authorization") ?? "");

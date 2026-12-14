@@ -18,11 +18,9 @@ export const BOOK_SOURCES = ["dnb", "open-library", "google-books"] as const;
 /** The sources of record data (HAM-5). */
 export const MUSIC_SOURCES = ["musicbrainz", "discogs"] as const;
 /** Sources that need a credential (a token) an owner enters before they are asked. */
-export const SOURCES_WITH_CREDENTIALS = [
-  "discogs",
-] as const satisfies readonly (typeof MUSIC_SOURCES)[number][];
-/** The sources of film data (HAM-4): a barcode API, later TMDb. */
-export const FILM_SOURCES = ["upcitemdb"] as const;
+export const SOURCES_WITH_CREDENTIALS = ["discogs", "tmdb"] as const;
+/** The sources of film data (HAM-4): a barcode API and TMDb. */
+export const FILM_SOURCES = ["upcitemdb", "tmdb"] as const;
 /** Every source, in the order the settings show them. */
 export const SOURCE_IDS = [...BOOK_SOURCES, ...MUSIC_SOURCES, ...FILM_SOURCES] as const;
 export type SourceId = (typeof SOURCE_IDS)[number];
