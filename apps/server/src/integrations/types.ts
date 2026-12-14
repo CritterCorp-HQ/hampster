@@ -32,6 +32,7 @@ export const USER_AGENT =
 
 const STATUS_TEXT: Record<number, string> = {
   400: "Bad Request",
+  401: "Unauthorized",
   403: "Forbidden",
   404: "Not Found",
   429: "Too Many Requests",
@@ -45,10 +46,11 @@ export async function getText(
   url: string,
   { fetch, signal }: SourceContext,
   accept: string,
+  headers: Record<string, string> = {},
 ): Promise<string> {
   let res: Response;
   try {
-    res = await fetch(url, { signal, headers: { "user-agent": USER_AGENT, accept } });
+    res = await fetch(url, { signal, headers: { "user-agent": USER_AGENT, accept, ...headers } });
   } catch (error) {
     if (signal.aborted || (error as { name?: string }).name === "TimeoutError")
       throw new SourceError("Timeout");

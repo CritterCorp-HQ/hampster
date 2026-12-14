@@ -1,0 +1,32 @@
+{
+  "id": 900,
+  "title": "Doppelt",
+  "artists": [
+    {
+      "name": "Duo (2)"
+    }
+  ],
+  "year": 2005,
+  "country": "Germany",
+  "labels": [
+    {
+      "name": "Label B",
+      "catno": "ABC 1"
+    }
+  ],
+  "formats": [
+    {
+      "name": "CD",
+      "qty": "2",
+      "descriptions": ["Album"]
+    }
+  ],
+  "images": [
+    {
+      "type": "primary",
+      "uri": "https://i.discogs.com/900.jpg",
+      "width": 600,
+      "height": 600
+    }
+  ]
+}

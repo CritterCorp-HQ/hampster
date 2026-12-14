@@ -9,14 +9,29 @@ import {
   type ScanType,
   SOURCE_IDS,
   SOURCES_OF_TYPE,
+  SOURCES_WITH_CREDENTIALS,
   type SourcedType,
+  type SourceId,
   type SourceValues,
 } from "@hampster/core";
 import { eq } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
 import { dataSources } from "../db/schema.ts";
-import { type LookupResult, lookupBook, type SourceOutcome } from "../integrations/lookup.ts";
-import { findMusic, findMusicById, musicResult } from "../integrations/music.ts";
+import {
+  type LookupResult,
+  lookupBook,
+  SOURCE_TIMEOUT_MS,
+  type SourceOutcome,
+} from "../integrations/lookup.ts";
+import {
+  findMusic,
+  findMusicById,
+  MUSIC,
+  musicResult,
+  settleOutcomes,
+} from "../integrations/music.ts";
+import { SourceError } from "../integrations/types.ts";
+import type { SecretBox } from "../lib/secret-box.ts";
 import type { SnapshotInput } from "./lookup-routes.ts";
 
 export const isIsbn = (barcode: string) => barcode.startsWith("978") || barcode.startsWith("979");
@@ -47,7 +62,18 @@ export type Located =
       outcomes: SourceOutcome[];
     };
 
-export function lookupService({ db, fetch }: { db: Database; fetch: typeof globalThis.fetch }) {
+const needsCredentials = (id: SourceId) =>
+  (SOURCES_WITH_CREDENTIALS as readonly string[]).includes(id);
+
+export function lookupService({
+  db,
+  fetch,
+  secrets,
+}: {
+  db: Database;
+  fetch: typeof globalThis.fetch;
+  secrets: SecretBox;
+}) {
   async function sourceRows(workspaceId: string) {
     const rows = await db
       .select()
@@ -58,6 +84,9 @@ export function lookupService({ db, fetch }: { db: Database; fetch: typeof globa
       return {
         id,
         enabled: row?.enabled ?? true,
+        needsCredentials: needsCredentials(id),
+        /** A source with credentials is only asked once it has them. */
+        configured: !needsCredentials(id) || Boolean(row?.credentials),
         lastSuccessAt: row?.lastSuccessAt ?? null,
         lastErrorAt: row?.lastErrorAt ?? null,
         lastError: row?.lastError ?? null,
@@ -68,7 +97,27 @@ export function lookupService({ db, fetch }: { db: Database; fetch: typeof globa
   async function enabledSources(workspaceId: string, type: SourcedType) {
     const ofType: readonly string[] = SOURCES_OF_TYPE[type];
     const rows = await sourceRows(workspaceId);
-    return rows.filter((row) => row.enabled && ofType.includes(row.id)).map((row) => row.id);
+    return rows
+      .filter((row) => row.enabled && row.configured && ofType.includes(row.id))
+      .map((row) => row.id);
+  }
+
+  /** The collection's credentials, opened; only for the requests to the sources. */
+  async function tokens(workspaceId: string) {
+    const rows = await db
+      .select({ source: dataSources.source, credentials: dataSources.credentials })
+      .from(dataSources)
+      .where(eq(dataSources.workspaceId, workspaceId));
+    const result: Partial<Record<SourceId, string>> = {};
+    for (const row of rows) {
+      if (!row.credentials) continue;
+      try {
+        result[row.source as SourceId] = secrets.open(row.credentials);
+      } catch {
+        // Sealed with another APP_SECRET: it has to be entered again.
+      }
+    }
+    return result;
   }
 
   /** Records each source's outcome in the collection's status. */
@@ -114,21 +163,32 @@ export function lookupService({ db, fetch }: { db: Database; fetch: typeof globa
         : { kind: "none", type: family, outcomes: result.outcomes, noSources: false };
     }
 
-    const search = await findMusic({ barcode: code, enabled, fetch });
+    const asking = { enabled, tokens: await tokens(workspaceId), fetch };
+    const search = await findMusic({ barcode: code, ...asking });
     await record(workspaceId, search.outcomes);
     const [only, ...more] = search.candidates;
     if (!only) return { kind: "none", type: family, outcomes: search.outcomes, noSources: false };
-    if (more.length === 0)
+    if (more.length === 0) {
+      // One release: complete it from the other sources, by its IDs.
+      const full = await findMusicById({
+        ids: only.ids,
+        barcode: code,
+        fallback: only,
+        ...asking,
+      });
+      const outcomes = [...search.outcomes, ...full.outcomes];
+      await record(workspaceId, full.outcomes);
       return {
         kind: "found",
         type: family,
         result: await musicResult({
           barcode: code,
-          candidate: only,
-          outcomes: search.outcomes,
+          candidate: full.candidate ?? only,
+          outcomes: settleOutcomes(outcomes),
           fetch,
         }),
       };
+    }
     return {
       kind: "ambiguous",
       type: family,
@@ -147,7 +207,13 @@ export function lookupService({ db, fetch }: { db: Database; fetch: typeof globa
   ): Promise<Located> {
     const enabled = await enabledSources(workspaceId, type);
     if (enabled.length === 0) return { kind: "none", type, outcomes: [], noSources: true };
-    const { candidate, outcomes } = await findMusicById({ ids, enabled, fetch });
+    const { candidate, outcomes } = await findMusicById({
+      ids,
+      barcode: code,
+      enabled,
+      tokens: await tokens(workspaceId),
+      fetch,
+    });
     await record(workspaceId, outcomes);
     if (!candidate) return { kind: "none", type, outcomes, noSources: false };
     return {
@@ -171,7 +237,43 @@ export function lookupService({ db, fetch }: { db: Database; fetch: typeof globa
     };
   };
 
-  return { sourceRows, ask, locate, locateById, toSnapshot };
+  /** Tries a token with a request to its source. */
+  async function checkCredentials(
+    id: SourceId,
+    token: string,
+  ): Promise<"ok" | "invalid" | "unreachable"> {
+    const source = MUSIC[id as keyof typeof MUSIC];
+    try {
+      await source?.check?.({ fetch, timeoutMs: SOURCE_TIMEOUT_MS, token });
+      return "ok";
+    } catch (error) {
+      const message = error instanceof SourceError ? error.message : "";
+      return /^40[13]\b/.test(message) ? "invalid" : "unreachable";
+    }
+  }
+
+  /** Stores (sealed) or removes a source's credential. */
+  async function setCredentials(workspaceId: string, source: SourceId, token: string | null) {
+    const credentials = token === null ? null : secrets.seal(token);
+    await db
+      .insert(dataSources)
+      .values({ workspaceId, source, credentials })
+      .onConflictDoUpdate({
+        target: [dataSources.workspaceId, dataSources.source],
+        set: { credentials },
+      });
+  }
+
+  return {
+    sourceRows,
+    ask,
+    locate,
+    locateById,
+    toSnapshot,
+    tokens,
+    checkCredentials,
+    setCredentials,
+  };
 }
 
 export type LookupService = ReturnType<typeof lookupService>;
@@ -179,9 +281,9 @@ export type LookupService = ReturnType<typeof lookupService>;
 const toScanCandidate = (candidate: {
   ids: ReleaseIds;
   values: SourceValues;
-  coverUrls: string[];
+  covers: { url: string }[];
 }): ScanCandidate => ({
   ids: candidate.ids,
   values: candidate.values,
-  coverUrl: candidate.coverUrls[0] ?? null,
+  coverUrl: candidate.covers[0]?.url ?? null,
 });

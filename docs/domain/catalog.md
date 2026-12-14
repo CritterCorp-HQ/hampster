@@ -73,6 +73,11 @@ HAM-2, for books by ISBN; the decisions are in
   the snapshot keeps the release ID, and "Daten aktualisieren" uses it before the barcode.
   `POST …/lookup` takes an optional `type` and answers `found`, `ambiguous` (with `candidates`),
   `not_found` or `exists`; `POST …/lookup/release` fetches one picked release.
+- **Discogs (HAM-5)** is an optional second record source, active only when an owner has entered
+  a token under "Datenquellen" ([ADR 0108](../adr/0108-credentials-of-data-sources.md),
+  [Discogs](../integrations/discogs.md)): MusicBrainz wins per field, Discogs fills gaps. The
+  token is checked when saved (`PUT …/data-sources/:source/credentials`, `DELETE` removes it) and
+  never returned, only masked.
 - **Attribution:** the edition page permanently shows "Daten von … · abgerufen am …".
 - **Settings** ("Datenquellen", owners): each source on or off (default on) with its last success
   and last error (green, yellow, red). Disabled sources are not asked.

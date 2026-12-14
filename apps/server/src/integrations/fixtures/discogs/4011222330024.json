@@ -1,0 +1,38 @@
+{
+  "results": [
+    {
+      "id": 900,
+      "type": "release",
+      "title": "Duo - Doppelt",
+      "year": "2005",
+      "country": "Germany",
+      "label": ["Label B"],
+      "catno": "ABC 1",
+      "formats": [
+        {
+          "name": "CD",
+          "qty": "1",
+          "descriptions": ["Album"]
+        }
+      ],
+      "cover_image": "https://i.discogs.com/900.jpg"
+    },
+    {
+      "id": 901,
+      "type": "release",
+      "title": "Duo - Doppelt",
+      "year": "2005",
+      "country": "Austria",
+      "label": ["Label B"],
+      "catno": "ABC 1",
+      "formats": [
+        {
+          "name": "CD",
+          "qty": "1",
+          "descriptions": ["Album"]
+        }
+      ],
+      "cover_image": "https://i.discogs.com/901.jpg"
+    }
+  ]
+}

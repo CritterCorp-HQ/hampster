@@ -1,0 +1,32 @@
+{
+  "id": 950,
+  "title": "Nur Discogs",
+  "artists": [
+    {
+      "name": "Solo (2)"
+    }
+  ],
+  "year": 1999,
+  "country": "UK",
+  "labels": [
+    {
+      "name": "Indie",
+      "catno": "IND 7"
+    }
+  ],
+  "formats": [
+    {
+      "name": "CD",
+      "qty": "1",
+      "descriptions": ["Album"]
+    }
+  ],
+  "images": [
+    {
+      "type": "primary",
+      "uri": "https://i.discogs.com/950.jpg",
+      "width": 600,
+      "height": 600
+    }
+  ]
+}

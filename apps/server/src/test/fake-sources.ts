@@ -5,7 +5,10 @@
 import { readFileSync } from "node:fs";
 import sharp from "sharp";
 
-type SourceName = "dnb" | "open-library" | "google-books" | "musicbrainz";
+/** The token the fake Discogs accepts. */
+export const GOOD_TOKEN = "good-token-1234";
+
+type SourceName = "dnb" | "open-library" | "google-books" | "musicbrainz" | "discogs";
 
 const fixture = (path: string) => {
   try {
@@ -25,6 +28,8 @@ export async function createFakeSources() {
     /** `"429"` / `"timeout"`: that source fails. */
     behaviour: {} as Partial<Record<SourceName, "429" | "timeout">>,
     requests: [] as string[],
+    /** The `Authorization` header of every Discogs request. */
+    authorizations: [] as string[],
   };
 
   function serve(source: SourceName, isbn: string, ext: string, notFound: string): Response {
@@ -35,7 +40,7 @@ export async function createFakeSources() {
     return new Response(fixture(`${dir}/${isbn}.${ext}`) ?? fixture(`${dir}/${notFound}`));
   }
 
-  const fetch: typeof globalThis.fetch = async (input) => {
+  const fetch: typeof globalThis.fetch = async (input, init) => {
     const u = new URL(String(input instanceof Request ? input.url : input));
     state.requests.push(u.host);
     if (u.host === "services.dnb.de")
@@ -73,6 +78,28 @@ export async function createFakeSources() {
         fixture(`musicbrainz/${code}.json`) ?? fixture("musicbrainz/not-found.json"),
       );
     }
+    if (u.host === "api.discogs.com") {
+      state.authorizations.push(new Headers(init?.headers).get("authorization") ?? "");
+      const mode = state.behaviour.discogs;
+      if (mode === "429") return new Response("{}", { status: 429 });
+      if (mode === "timeout") throw new DOMException("The operation timed out", "TimeoutError");
+      if (u.pathname === "/oauth/identity")
+        return new Response("{}", {
+          status:
+            new Headers(init?.headers).get("authorization") === `Discogs token=${GOOD_TOKEN}`
+              ? 200
+              : 401,
+        });
+      const id = /\/releases\/(\d+)/.exec(u.pathname)?.[1];
+      if (id) {
+        const body = fixture(`discogs/release/${id}.json`);
+        return new Response(body ?? "{}", { status: body ? 200 : 404 });
+      }
+      const code = u.searchParams.get("barcode") ?? "";
+      return new Response(fixture(`discogs/${code}.json`) ?? fixture("discogs/not-found.json"));
+    }
+    if (u.host === "i.discogs.com")
+      return new Response(new Uint8Array(cover), { headers: { "content-type": "image/png" } });
     if (u.host === "covers.openlibrary.org" || u.host === "coverartarchive.org")
       return new Response(new Uint8Array(cover), { headers: { "content-type": "image/png" } });
     return new Response("", { status: 404 });

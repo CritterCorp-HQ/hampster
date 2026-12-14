@@ -1,0 +1,32 @@
+{
+  "id": 888,
+  "title": "Dritte Welle",
+  "artists": [
+    {
+      "name": "Die Band (2)"
+    }
+  ],
+  "year": 2001,
+  "country": "Germany",
+  "labels": [
+    {
+      "name": "Label A",
+      "catno": "LA 001"
+    }
+  ],
+  "formats": [
+    {
+      "name": "CD",
+      "qty": "2",
+      "descriptions": ["Album"]
+    }
+  ],
+  "images": [
+    {
+      "type": "primary",
+      "uri": "https://i.discogs.com/888.jpg",
+      "width": 600,
+      "height": 600
+    }
+  ]
+}

@@ -8,3 +8,7 @@ Responses of the three sources, as the integrations' tests replay them (no netwo
   barcode, `release/<mbid>.json` per release lookup); the releases are made up. `<barcode>.json`:
   one release (`6025479247712`), two that differ (`0946382416216`), two equal in every field we
   fill (`7243855229254`).
+- `discogs/*.json`: written by hand in the documented format as well (a search per barcode,
+  `release/<id>.json`). `4011222330017`, `…24`, `…31` (see `capture/routes.test.ts`): MusicBrainz knows
+  the release but not country and discs, which Discogs fills; two Discogs releases with the same
+  catalogue number, so none is used; only Discogs knows the barcode.

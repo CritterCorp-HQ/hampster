@@ -15,6 +15,7 @@ import {
   type ReleaseIds,
   releaseIdsSchema,
   SOURCE_IDS,
+  SOURCES_WITH_CREDENTIALS,
   type SourcedType,
   type SourceValues,
   scanTypeSchema,
@@ -36,6 +37,7 @@ import { editionRow } from "./edition-row.ts";
 import { isIsbn, type Located, type LookupService } from "./lookup-service.ts";
 
 const sourceId = z.enum(SOURCE_IDS);
+const credentialSource = z.enum(SOURCES_WITH_CREDENTIALS);
 const MAX_RAW = 400_000;
 
 /** What a lookup hands the form and the form hands back on save (ADR 0105). */
@@ -77,7 +79,7 @@ const notFound = { error: "not_found" as const };
 export function lookupRoutes({
   db,
   mw: { requireSession, requireWorkspaceRole },
-  lookup: { sourceRows, locate, locateById, toSnapshot },
+  lookup: { sourceRows, locate, locateById, toSnapshot, tokens, checkCredentials, setCredentials },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -91,6 +93,15 @@ export function lookupRoutes({
           source: result.cover.source,
         }
       : null;
+
+  /** The settings' list: the credentials only as a masked hint (the last four characters). */
+  async function sourcesView(workspaceId: string) {
+    const [rows, opened] = await Promise.all([sourceRows(workspaceId), tokens(workspaceId)]);
+    return rows.map((row) => {
+      const token = opened[row.id];
+      return { ...row, tokenHint: token ? `••••${token.slice(-4)}` : null };
+    });
+  }
 
   /** What a lookup answers the form with. */
   function payload(barcode: string, located: Located) {
@@ -333,7 +344,7 @@ export function lookupRoutes({
 
       // --- The collection's data sources (owners) ---------------------------------------------
       .get("/:workspaceId/data-sources", requireWorkspaceRole("owner"), async (c) =>
-        c.json({ sources: await sourceRows(c.get("workspace").id) }),
+        c.json({ sources: await sourcesView(c.get("workspace").id) }),
       )
       .put(
         "/:workspaceId/data-sources/:source",
@@ -351,7 +362,35 @@ export function lookupRoutes({
               target: [dataSources.workspaceId, dataSources.source],
               set: { enabled },
             });
-          return c.json({ sources: await sourceRows(workspaceId) });
+          return c.json({ sources: await sourcesView(workspaceId) });
+        },
+      )
+      // Source credentials (a token): tested with a request, stored sealed, never sent back.
+      .put(
+        "/:workspaceId/data-sources/:source/credentials",
+        requireWorkspaceRole("owner"),
+        jsonBody(z.object({ token: z.string().trim().min(1).max(300) })),
+        async (c) => {
+          const source = credentialSource.safeParse(c.req.param("source"));
+          if (!source.success) return c.json(notFound, 404);
+          const workspaceId = c.get("workspace").id;
+          const { token } = c.req.valid("json");
+          const verdict = await checkCredentials(source.data, token);
+          if (verdict === "invalid") return c.json({ error: "invalid_credentials" as const }, 400);
+          if (verdict === "unreachable") return c.json({ error: "unreachable" as const }, 502);
+          await setCredentials(workspaceId, source.data, token);
+          return c.json({ sources: await sourcesView(workspaceId) });
+        },
+      )
+      .delete(
+        "/:workspaceId/data-sources/:source/credentials",
+        requireWorkspaceRole("owner"),
+        async (c) => {
+          const source = credentialSource.safeParse(c.req.param("source"));
+          if (!source.success) return c.json(notFound, 404);
+          const workspaceId = c.get("workspace").id;
+          await setCredentials(workspaceId, source.data, null);
+          return c.json({ sources: await sourcesView(workspaceId) });
         },
       )
   );

@@ -1,0 +1,21 @@
+{
+  "results": [
+    {
+      "id": 950,
+      "type": "release",
+      "title": "Solo - Nur Discogs",
+      "year": "1999",
+      "country": "UK",
+      "label": ["Indie"],
+      "catno": "IND 7",
+      "formats": [
+        {
+          "name": "CD",
+          "qty": "1",
+          "descriptions": ["Album"]
+        }
+      ],
+      "cover_image": "https://i.discogs.com/950.jpg"
+    }
+  ]
+}

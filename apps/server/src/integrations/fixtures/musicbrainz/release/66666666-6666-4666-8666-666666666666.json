@@ -1,0 +1,27 @@
+{
+  "id": "66666666-6666-4666-8666-666666666666",
+  "title": "Dritte Welle",
+  "date": "2001",
+  "artist-credit": [
+    {
+      "name": "Die Band",
+      "artist": {
+        "name": "Die Band"
+      }
+    }
+  ],
+  "label-info": [
+    {
+      "catalog-number": "LA 001",
+      "label": {
+        "name": "Label A"
+      }
+    }
+  ],
+  "release-group": {
+    "primary-type": "Album"
+  },
+  "cover-art-archive": {
+    "front": true
+  }
+}

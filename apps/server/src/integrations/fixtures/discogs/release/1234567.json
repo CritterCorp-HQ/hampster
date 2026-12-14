@@ -1,0 +1,32 @@
+{
+  "id": 1234567,
+  "title": "Abbey Road",
+  "artists": [
+    {
+      "name": "The Beatles (2)"
+    }
+  ],
+  "year": 1969,
+  "country": "UK",
+  "labels": [
+    {
+      "name": "Apple Records",
+      "catno": "PCS 7088"
+    }
+  ],
+  "formats": [
+    {
+      "name": "CD",
+      "qty": "1",
+      "descriptions": ["Album"]
+    }
+  ],
+  "images": [
+    {
+      "type": "primary",
+      "uri": "https://i.discogs.com/1234567.jpg",
+      "width": 600,
+      "height": 600
+    }
+  ]
+}

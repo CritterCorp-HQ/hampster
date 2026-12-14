@@ -342,6 +342,8 @@ export const dataSources = pgTable(
     lastSuccessAt: timestamp({ withTimezone: true }),
     lastErrorAt: timestamp({ withTimezone: true }),
     lastError: text(),
+    /** The source's credential (a token), sealed with `SecretBox`; null: not set up. */
+    credentials: text(),
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.source] })],
 );
