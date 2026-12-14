@@ -1,6 +1,7 @@
 /** "Erfassen": codes in, one after the other, without a click per item (HAM-3). */
 import { CONDITIONS, normalizeBarcode } from "@hampster/core";
 import {
+  ActionIcon,
   Alert,
   Anchor,
   Badge,
@@ -16,15 +17,36 @@ import {
   Title,
   UnstyledButton,
 } from "@mantine/core";
-import { IconAlertTriangle, IconChevronDown, IconChevronRight } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconChevronDown,
+  IconChevronRight,
+  IconVolume,
+  IconVolumeOff,
+} from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Cover } from "../catalog/cover.tsx";
 import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
+import { useBeep } from "./beep.ts";
+import { Camera } from "./camera.tsx";
 import { type ScanItem, scansQuery, useCaptureMutations } from "./capture-api.ts";
 import { ScanStatusBadge } from "./scan-status.tsx";
+
+type Flash = "pending" | "added" | "queue" | "error" | null;
+
+/** The frame around the camera picture: green = added, yellow = queue, red = invalid or error. */
+const FRAME_COLORS: Record<NonNullable<Flash> | "idle", string> = {
+  idle: "var(--mantine-color-default-border)",
+  pending: "var(--mantine-color-blue-5)",
+  added: "var(--mantine-color-green-6)",
+  queue: "var(--mantine-color-yellow-5)",
+  error: "var(--mantine-color-red-6)",
+};
+const FLASH_MS = 1500;
+const OPEN = ["waiting", "processing"];
 
 export function CapturePage() {
   const { t } = useTranslation();
@@ -39,16 +61,62 @@ export function CapturePage() {
   const [condition, setCondition] = useState<string | null>(null);
   const [acquiredOn, setAcquiredOn] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const beep = useBeep();
+  const [flash, setFlash] = useState<Flash>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // The scans of this screen whose outcome the frame still has to show.
+  const awaiting = useRef(new Set<string>());
+  const [cameraInvalid, setCameraInvalid] = useState<string | null>(null);
+
+  const show = useCallback((next: NonNullable<Flash>) => {
+    clearTimeout(flashTimer.current);
+    setFlash(next);
+    if (next !== "pending") flashTimer.current = setTimeout(() => setFlash(null), FLASH_MS);
+  }, []);
+  useEffect(() => () => clearTimeout(flashTimer.current), []);
+
+  /** Stores a code (from the field or the camera); the scan itself is processed in the background. */
+  const capture = (raw: string): boolean => {
+    const normalized = normalizeBarcode(raw);
+    if (!normalized) {
+      beep.play("error");
+      show("error");
+      return false;
+    }
+    beep.play("ok");
+    show("pending");
+    scan.mutate(
+      { code: normalized, condition, acquiredOn: acquiredOn || null },
+      {
+        onSuccess: ({ id }) => awaiting.current.add(id),
+        onError: () => {
+          beep.play("error");
+          show("error");
+        },
+      },
+    );
+    return true;
+  };
+
+  // The frame follows the outcome of the latest scan.
+  useEffect(() => {
+    for (const item of scans.data?.items ?? []) {
+      if (!awaiting.current.has(item.id) || OPEN.includes(item.status)) continue;
+      awaiting.current.delete(item.id);
+      show(item.status === "added" ? "added" : "queue");
+    }
+  }, [scans.data, show]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const normalized = normalizeBarcode(code);
-    if (!normalized) return setError(true);
+    if (!capture(code)) return setError(true);
     setError(false);
-    // The field is free for the next code at once; the scan itself is processed in the background.
     setCode("");
-    scan.mutate({ code: normalized, condition, acquiredOn: acquiredOn || null });
     input.current?.focus();
+  };
+
+  const onCameraCode = (raw: string) => {
+    setCameraInvalid(capture(raw) ? null : raw);
   };
 
   if (workspace?.role === "viewer") return null;
@@ -80,13 +148,29 @@ export function CapturePage() {
       <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg" style={{ alignItems: "start" }}>
         <Card withBorder padding="lg">
           <Stack gap="md">
+            <Camera onCode={onCameraCode} frameColor={FRAME_COLORS[flash ?? "idle"]} />
+            <Group justify="space-between" wrap="nowrap" align="flex-start">
+              <Text size="xs" c={cameraInvalid ? "red" : "dimmed"}>
+                {cameraInvalid
+                  ? t("capture.camera.invalid", { code: cameraInvalid })
+                  : t("capture.camera.hint")}
+              </Text>
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                onClick={beep.toggle}
+                aria-label={t(beep.muted ? "capture.sound.on" : "capture.sound.off")}
+                aria-pressed={beep.muted}
+              >
+                {beep.muted ? <IconVolumeOff size={18} /> : <IconVolume size={18} />}
+              </ActionIcon>
+            </Group>
             <form onSubmit={submit}>
               <TextInput
                 ref={input}
                 label={t("capture.code")}
                 description={t("capture.codeHint")}
                 inputMode="numeric"
-                autoFocus
                 autoComplete="off"
                 value={code}
                 error={

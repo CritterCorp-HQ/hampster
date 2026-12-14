@@ -70,7 +70,29 @@ All under `/api/workspaces/:workspaceId`, editors and owners:
 
 A wrong state answers 409; an unknown scan or edition (or one of another collection) 404.
 
+## Camera
+
+The capture screen keeps the laptop (or phone) camera open next to the code field; both feed the
+same scans. Phones use the same web app (`getUserMedia` needs HTTPS or `localhost`); there is no
+paired remote scanner.
+
+- **Recognition** in the browser with the npm package `barcode-detector` (zxing-wasm), which uses
+  the browser's native `BarcodeDetector` where it knows the formats. One code path for Chromium,
+  Safari and Firefox; formats EAN-13, EAN-8, UPC-A and UPC-E. The `.wasm` file is bundled and
+  served by the app itself (no third-party host). EAN-8 and UPC-E are recognised but not stored
+  (a barcode is an EAN-13, ISBN or UPC-A, see [catalog.md](catalog.md)): they show the red frame.
+- **Debounce** (`debounceFrame` in `packages/core/src/debounce.ts`, unit-tested): a code counts
+  after the same value in 3 consecutive frames (about 10 frames a second). Then exactly that code
+  is ignored until a different code is recognised or no code was in view for about 5 s; scanned
+  again after that it is a normal scan ("already in the collection" → queue).
+- **Feedback**: a short sound (muted with the speaker button, remembered per browser; a lower
+  tone for an invalid code) and a coloured frame around the picture: blue while the scan is
+  processed, then green = added, yellow = queue, red = invalid or error.
+- **Camera selection** is remembered per browser; a remembered camera that is gone falls back to
+  the default (on phones the back camera).
+- The camera runs only while the page is visible and is released on a tab switch and on leaving
+  the screen. Without a camera or permission the screen says so and the code field stays usable.
+
 ## Delivery
 
-HAM-3 comes in two pull requests: first scans, worker, queue and the capture screen with the code
-field (usable with a USB scanner), then the camera with recognition, debounce, sound and frame.
+HAM-3 came in two pull requests: scans, worker, queue and the code field first, then the camera.
