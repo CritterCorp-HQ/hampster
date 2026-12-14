@@ -96,6 +96,38 @@ export function emptyEdition(type: MediaType): EditionDraft {
   };
 }
 
+/** A book draft filled from a lookup's merged values. */
+export function draftFromLookup(
+  values: {
+    title: string | null;
+    subtitle: string | null;
+    creators: { name: string; role: string }[];
+    year: number | null;
+    publisher: string | null;
+    language: string | null;
+    pages: number | null;
+    format: string | null;
+  },
+  barcode: string,
+): EditionDraft {
+  const draft = emptyEdition("book");
+  return {
+    ...draft,
+    title: values.title ?? "",
+    subtitle: values.subtitle ?? "",
+    creators:
+      values.creators.length > 0
+        ? values.creators.map((c) => ({ name: c.name, role: c.role as CreatorRole }))
+        : draft.creators,
+    year: values.year === null ? "" : String(values.year),
+    publisher: values.publisher ?? "",
+    language: values.language,
+    format: values.format,
+    barcode,
+    details: values.pages === null ? {} : { pages: String(values.pages) },
+  };
+}
+
 export function draftFromEdition(edition: EditionDetail): EditionDraft {
   const details: Record<string, string> = {};
   for (const [key, value] of Object.entries(edition.details ?? {})) {

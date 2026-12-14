@@ -1,0 +1,37 @@
+{
+  "ISBN:9783608939811": {
+    "bib_key": "ISBN:9783608939811",
+    "info_url": "http://openlibrary.org/books/OL26452618M/Die_Gef\u00e4hrten",
+    "preview": "noview",
+    "preview_url": "http://openlibrary.org/books/OL26452618M/Die_Gef\u00e4hrten",
+    "thumbnail_url": "https://covers.openlibrary.org/b/id/8178139-S.jpg",
+    "details": {
+      "publishers": ["Hobbit Presse"],
+      "series": ["Der Herr der Ringe, 1"],
+      "covers": [8178139],
+      "physical_format": "Paperback",
+      "key": "/books/OL26452618M",
+      "publish_places": ["Stuttgart, Germany"],
+      "edition_name": "Ausg., 1",
+      "languages": [{ "key": "/languages/ger" }],
+      "translation_of": "The Fellowship of the Ring",
+      "identifiers": {
+        "google": ["dicxLgEACAAJ"],
+        "amazon.de_asin": ["3608939814"],
+        "goodreads": ["22704890"]
+      },
+      "isbn_13": ["9783608939811"],
+      "isbn_10": ["3608939814"],
+      "publish_date": "2012",
+      "copyright_date": "1972",
+      "title": "Die Gef\u00e4hrten",
+      "oclc_numbers": ["965313612", "936043149"],
+      "works": [{ "key": "/works/OL27513W" }],
+      "type": { "key": "/type/edition" },
+      "latest_revision": 5,
+      "revision": 5,
+      "created": { "type": "/type/datetime", "value": "2018-05-23T12:55:35.306792" },
+      "last_modified": { "type": "/type/datetime", "value": "2024-05-20T14:26:00.554315" }
+    }
+  }
+}

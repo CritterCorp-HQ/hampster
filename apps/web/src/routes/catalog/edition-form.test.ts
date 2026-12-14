@@ -3,6 +3,7 @@ import { parseMediaSearch } from "./catalog-api.ts";
 import {
   copyFromDraft,
   draftFromCopy,
+  draftFromLookup,
   editionFromDraft,
   emptyCopy,
   emptyEdition,
@@ -105,5 +106,50 @@ describe("the list's search parameters", () => {
       page: 3,
     });
     expect(parseMediaSearch({ sort: "nonsense", page: "-2" })).toEqual({});
+  });
+});
+
+describe("lookup drafts", () => {
+  it("fill a book from the merged values and survive the round trip to the API's shape", () => {
+    const draft = draftFromLookup(
+      {
+        title: "Mort",
+        subtitle: null,
+        creators: [{ name: "Terry Pratchett", role: "author" }],
+        year: 1989,
+        publisher: "Corgi",
+        language: "en",
+        pages: 316,
+        format: "paperback",
+      },
+      "9780552131063",
+    );
+    expect(validateEdition(draft, t)).toEqual({});
+    expect(editionFromDraft(draft)).toMatchObject({
+      type: "book",
+      title: "Mort",
+      subtitle: null,
+      year: 1989,
+      format: "paperback",
+      barcode: "9780552131063",
+      details: { pages: 316 },
+    });
+  });
+
+  it("keeps an empty creator row when the sources know no creators", () => {
+    const draft = draftFromLookup(
+      {
+        title: "Mort",
+        subtitle: null,
+        creators: [],
+        year: null,
+        publisher: null,
+        language: null,
+        pages: null,
+        format: null,
+      },
+      "9780552131063",
+    );
+    expect(draft.creators).toEqual([{ name: "", role: "author" }]);
   });
 });

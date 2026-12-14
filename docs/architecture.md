@@ -69,7 +69,7 @@ docs/                you are here
   (`Updater.#verifySignature`); the verifier is injected and faked in tests.
 - The server only talks to the updater over HTTP (`system/updater-client.ts`) and imports its
   types and token derivation; it never touches Docker.
-- Integrations (`integrations/*`, one directory per external service) take an injected `fetch`
+- Integrations (`integrations/*`, one module per external service) take an injected `fetch`
   and know nothing about the database; routes or jobs orchestrate them.
 
 ## Runtime

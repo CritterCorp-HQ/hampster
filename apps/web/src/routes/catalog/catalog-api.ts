@@ -134,15 +134,65 @@ function base64(file: File): Promise<string> {
   });
 }
 
-export async function uploadCover(workspaceId: string, editionId: string, file: File) {
+export async function uploadCover(
+  workspaceId: string,
+  editionId: string,
+  file: File,
+  sourceHash?: string,
+) {
   if (file.size > MAX_COVER_BYTES) throw new ApiError(413, "too_large");
   const res = await api.workspaces[":workspaceId"].editions[":editionId"].cover.$put({
     param: { workspaceId, editionId },
-    json: { data: await base64(file) },
+    json: { data: await base64(file), ...(sourceHash && { sourceHash }) },
   });
   if (!res.ok) return failure(res);
   return res.json();
 }
+
+// --- Metadata from external sources (HAM-2) ---------------------------------------------------------
+
+export const dataSourcesKey = (workspaceId: string) =>
+  ["workspaces", workspaceId, "data-sources"] as const;
+
+export const dataSourcesQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: dataSourcesKey(workspaceId),
+    queryFn: async () => {
+      const res = await api.workspaces[":workspaceId"]["data-sources"].$get({
+        param: { workspaceId },
+      });
+      if (!res.ok) return failure(res);
+      return res.json();
+    },
+  });
+
+export type LookupResponse = Awaited<ReturnType<typeof lookupIsbn>>;
+export type LookupSnapshot = NonNullable<Extract<LookupResponse, { status: "found" }>["snapshot"]>;
+
+/** Asks the collection's sources for a code; `signal` abandons the wait ("Ohne Daten weiter"). */
+export async function lookupIsbn(workspaceId: string, code: string, signal?: AbortSignal) {
+  const res = await api.workspaces[":workspaceId"].lookup.$post(
+    { param: { workspaceId }, json: { code } },
+    { init: signal ? { signal } : {} },
+  );
+  if (!res.ok) return failure(res);
+  return res.json();
+}
+
+/** A cover from a lookup as a file, the way the form keeps a chosen cover. */
+export function coverFile(data: string): File {
+  const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+  return new File([bytes], "cover.webp", { type: "image/webp" });
+}
+
+export async function previewRefresh(workspaceId: string, editionId: string) {
+  const res = await api.workspaces[":workspaceId"].editions[":editionId"].refresh.$post({
+    param: { workspaceId, editionId },
+  });
+  if (!res.ok) return failure(res);
+  return res.json();
+}
+export type RefreshPreview = Awaited<ReturnType<typeof previewRefresh>>;
 
 /** Mutations of one collection's catalogue; each refreshes what it changed. */
 export function useCatalogMutations(workspaceId: string) {
@@ -156,10 +206,22 @@ export function useCatalogMutations(workspaceId: string) {
 
   return {
     createEdition: useMutation({
-      mutationFn: async (input: { edition: Edition; copy: Copy; cover?: File | null }) => {
+      mutationFn: async (input: {
+        edition: Edition;
+        copy: Copy;
+        cover?: File | null;
+        /** From the ISBN lookup; `coverSourceHash` is set while the cover is still the source's. */
+        snapshot?: LookupSnapshot | null;
+        coverSourceHash?: string | null;
+      }) => {
         const res = await api.workspaces[":workspaceId"].editions.$post({
           param: { workspaceId },
-          json: { edition: input.edition, copy: input.copy },
+          json: {
+            edition: input.edition,
+            copy: input.copy,
+            // The client types a partial record of raw responses with `undefined` holes.
+            ...(input.snapshot && { snapshot: input.snapshot as never }),
+          },
         });
         if (!res.ok) return failure(res);
         const { id } = await res.json();
@@ -167,7 +229,7 @@ export function useCatalogMutations(workspaceId: string) {
         let coverFailed = false;
         if (input.cover) {
           try {
-            await uploadCover(workspaceId, id, input.cover);
+            await uploadCover(workspaceId, id, input.cover, input.coverSourceHash ?? undefined);
           } catch {
             coverFailed = true;
           }
@@ -235,6 +297,23 @@ export function useCatalogMutations(workspaceId: string) {
     setCover: useMutation({
       mutationFn: ({ editionId, file }: { editionId: string; file: File }) =>
         uploadCover(workspaceId, editionId, file),
+      onSettled: (_, __, { editionId }) => refresh(editionId),
+    }),
+    applyRefresh: useMutation({
+      mutationFn: async ({
+        editionId,
+        ...body
+      }: {
+        editionId: string;
+        fields: Record<string, unknown>;
+        snapshot: Extract<RefreshPreview, { snapshot: unknown }>["snapshot"];
+        cover?: { data: string; sourceHash: string } | undefined;
+      }) => {
+        const res = await api.workspaces[":workspaceId"].editions[":editionId"].refresh.apply.$post(
+          { param: param(editionId), json: body as never },
+        );
+        if (!res.ok) return failure(res);
+      },
       onSettled: (_, __, { editionId }) => refresh(editionId),
     }),
     removeCover: useMutation({

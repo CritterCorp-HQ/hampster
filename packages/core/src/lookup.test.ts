@@ -1,0 +1,157 @@
+import { describe, expect, it } from "vitest";
+import {
+  bindingFormat,
+  cleanTitle,
+  compareCover,
+  compareWithSource,
+  creatorRole,
+  emptyValues,
+  languageCode,
+  mergeSources,
+  naturalName,
+  type SourceValues,
+} from "./lookup.ts";
+
+const values = (patch: Partial<SourceValues>): SourceValues => ({ ...emptyValues(), ...patch });
+
+describe("cleaning up", () => {
+  it("puts names in natural order and drops life dates", () => {
+    expect(naturalName("Pratchett, Terry")).toBe("Terry Pratchett");
+    expect(naturalName("Tolkien, J. R. R., 1892-1973")).toBe("J. R. R. Tolkien");
+    expect(naturalName("Terry Pratchett")).toBe("Terry Pratchett");
+    expect(naturalName("Krege, Wolfgang (Übersetzer)")).toBe("Wolfgang Krege");
+  });
+
+  it("removes non-sorting markers and splits a subtitle", () => {
+    expect(cleanTitle("¬Der¬ Hobbit")).toEqual({ title: "Der Hobbit", subtitle: null });
+    expect(cleanTitle("\u0098Der\u009c Hobbit")).toEqual({ title: "Der Hobbit", subtitle: null });
+    expect(cleanTitle("Mort : a Discworld novel /")).toEqual({
+      title: "Mort",
+      subtitle: "a Discworld novel",
+    });
+    expect(cleanTitle("Mort : x", "Explicit")).toEqual({ title: "Mort : x", subtitle: "Explicit" });
+  });
+
+  it("maps languages to ISO 639-1 where one exists", () => {
+    expect(languageCode("ger")).toBe("de");
+    expect(languageCode("/languages/eng")).toBe("en");
+    expect(languageCode("de")).toBe("de");
+    expect(languageCode("gsw")).toBe("gsw");
+    expect(languageCode("und")).toBeNull();
+    expect(languageCode("")).toBeNull();
+  });
+
+  it("maps a binding only when unambiguous", () => {
+    expect(bindingFormat("Gb.")).toBe("hardcover");
+    expect(bindingFormat("Hardcover")).toBe("hardcover");
+    expect(bindingFormat("Pb.")).toBe("paperback");
+    expect(bindingFormat("Taschenbuch")).toBe("paperback");
+    expect(bindingFormat("kart. : EUR 14.95 (DE)")).toBe("softcover");
+    expect(bindingFormat("Broschur")).toBe("softcover");
+    expect(bindingFormat("Paperback, kartoniert")).toBeNull();
+    expect(bindingFormat("Spiralbindung")).toBeNull();
+    expect(bindingFormat(undefined)).toBeNull();
+  });
+
+  it("maps roles, unknown ones to other", () => {
+    expect(creatorRole("aut")).toBe("author");
+    expect(creatorRole("trl")).toBe("translator");
+    expect(creatorRole("Herausgeber")).toBe("editor");
+    expect(creatorRole("Kartograf")).toBe("other");
+  });
+});
+
+describe("merging", () => {
+  const dnb = values({ title: "Der Hobbit", language: "de", publisher: "Klett-Cotta" });
+  const ol = values({ title: "Hobbit", publisher: "Hobbit Presse", pages: 300, year: 2012 });
+  const gb = values({ pages: 310, year: 2011, subtitle: "Oder hin und zurück" });
+
+  it("takes German books from DNB first, per field", () => {
+    const { values: merged, origin } = mergeSources({
+      dnb,
+      "open-library": ol,
+      "google-books": gb,
+    });
+    expect(merged).toMatchObject({
+      title: "Der Hobbit",
+      publisher: "Klett-Cotta",
+      pages: 300,
+      year: 2012,
+      subtitle: "Oder hin und zurück",
+    });
+    expect(origin).toMatchObject({ title: "dnb", pages: "open-library", subtitle: "google-books" });
+  });
+
+  it("puts DNB last for other languages", () => {
+    const { values: merged } = mergeSources({
+      dnb: values({ title: "Mort (DNB)", language: "en" }),
+      "open-library": values({ title: "Mort" }),
+    });
+    expect(merged.title).toBe("Mort");
+  });
+
+  it("copes with missing sources", () => {
+    expect(mergeSources({}).values).toEqual(emptyValues());
+  });
+});
+
+describe("corrections", () => {
+  const snapshot = values({ title: "Mort", publisher: "Corgi", year: 1989 });
+
+  it("preselects only uncorrected fields", () => {
+    const current = values({ title: "Mort", publisher: "Corgi Books", year: 1989 });
+    const source = values({ title: "Mort!", publisher: "Corgi", year: 1989, pages: 316 });
+    const diffs = compareWithSource(current, source, snapshot);
+    expect(diffs.map((d) => [d.field, d.corrected, d.selected])).toEqual([
+      ["title", false, true],
+      ["publisher", true, false],
+      ["pages", false, true],
+    ]);
+  });
+
+  it("never offers to blank a field", () => {
+    expect(compareWithSource(values({ title: "A" }), values({}), snapshot)).toEqual([]);
+  });
+
+  it("without a snapshot, filled fields count as corrected and empty ones are preselected", () => {
+    const diffs = compareWithSource(
+      values({ title: "Mort" }),
+      values({ title: "Mort (2)", pages: 316 }),
+      null,
+    );
+    expect(diffs.map((d) => [d.field, d.corrected, d.selected])).toEqual([
+      ["title", true, false],
+      ["pages", false, true],
+    ]);
+  });
+
+  it("treats the cover by hash with the same rule", () => {
+    const snap = { source: "a", stored: "b" };
+    expect(compareCover("b", "a", snap)).toEqual({
+      offered: false,
+      corrected: false,
+      selected: false,
+    });
+    expect(compareCover("b", "c", snap)).toEqual({
+      offered: true,
+      corrected: false,
+      selected: true,
+    });
+    expect(compareCover("upload", "a", snap)).toEqual({
+      offered: true,
+      corrected: true,
+      selected: false,
+    });
+    expect(compareCover(null, "a", null)).toEqual({
+      offered: true,
+      corrected: false,
+      selected: true,
+    });
+    expect(compareCover("upload", "a", null)).toEqual({
+      offered: true,
+      corrected: true,
+      selected: false,
+    });
+    expect(compareCover("x", null, snap).offered).toBe(false);
+  });
+});

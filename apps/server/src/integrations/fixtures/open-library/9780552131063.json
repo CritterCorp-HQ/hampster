@@ -1,0 +1,32 @@
+{
+  "ISBN:9780552131063": {
+    "bib_key": "ISBN:9780552131063",
+    "info_url": "http://openlibrary.org/books/OL26211586M/Mort",
+    "preview": "noview",
+    "preview_url": "http://openlibrary.org/books/OL26211586M/Mort",
+    "thumbnail_url": "https://covers.openlibrary.org/b/id/7892579-S.jpg",
+    "details": {
+      "title": "Mort",
+      "publish_date": "1989",
+      "publishers": ["Corgi Books"],
+      "languages": [{ "key": "/languages/eng" }],
+      "source_records": ["bwb:9780552131063"],
+      "covers": [7892579],
+      "physical_format": "Paperback",
+      "type": { "key": "/type/edition" },
+      "key": "/books/OL26211586M",
+      "number_of_pages": 316,
+      "works": [{ "key": "/works/OL453658W" }],
+      "identifiers": {},
+      "classifications": {},
+      "series": ["Discworld, Book 4"],
+      "isbn_10": ["0552131067"],
+      "isbn_13": ["9780552131063"],
+      "lc_classifications": ["PR6066.R34M59 1987"],
+      "latest_revision": 12,
+      "revision": 12,
+      "created": { "type": "/type/datetime", "value": "2017-01-08T02:13:22.379393" },
+      "last_modified": { "type": "/type/datetime", "value": "2022-11-11T01:07:10.050395" }
+    }
+  }
+}

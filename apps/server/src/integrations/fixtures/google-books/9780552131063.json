@@ -1,0 +1,25 @@
+{
+  "kind": "books#volumes",
+  "totalItems": 1,
+  "items": [
+    {
+      "kind": "books#volume",
+      "id": "PiOJDwAAQBAJ",
+      "volumeInfo": {
+        "title": "Mort",
+        "subtitle": "A Discworld Novel",
+        "authors": ["Terry Pratchett"],
+        "publisher": "Corgi",
+        "publishedDate": "1989-03-01",
+        "description": "Death takes an apprentice.",
+        "pageCount": 316,
+        "printType": "BOOK",
+        "language": "en",
+        "imageLinks": {
+          "smallThumbnail": "http://books.google.com/books/content?id=PiOJDwAAQBAJ&printsec=frontcover&img=1&zoom=5&edge=curl&source=gbs_api",
+          "thumbnail": "http://books.google.com/books/content?id=PiOJDwAAQBAJ&printsec=frontcover&img=1&zoom=1&edge=curl&source=gbs_api"
+        }
+      }
+    }
+  ]
+}
