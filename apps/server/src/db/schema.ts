@@ -312,8 +312,8 @@ export const editionSnapshots = pgTable("edition_snapshots", {
   editionId: uuid()
     .primaryKey()
     .references(() => editions.id, { onDelete: "cascade" }),
-  /** The barcode that was looked up. */
-  barcode: text().notNull(),
+  /** The barcode that was looked up; null for a release picked from a search without barcode. */
+  barcode: text(),
   /** `SourceId[]` that contributed. */
   sources: jsonb().$type<string[]>().notNull(),
   fetchedAt: timestamp({ withTimezone: true }).notNull(),

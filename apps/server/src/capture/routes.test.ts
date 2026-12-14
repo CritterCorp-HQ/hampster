@@ -607,3 +607,162 @@ describe("Discogs", () => {
     expect(list.sources.find((s) => s.id === "discogs")?.lastError).toContain("429");
   });
 });
+
+describe("search without barcode", () => {
+  const RUBBER_SOUL_LP = "88888888-8888-4888-8888-888888888888";
+  const search = (body: Record<string, unknown>) =>
+    world.editor.post(`${base()}/lookup/search`, body);
+  interface Found {
+    candidates: {
+      ids: Record<string, string>;
+      values: { catalogueNumber: string | null; year: number | null };
+      owned: { editionId: string } | null;
+    }[];
+    total: number;
+  }
+
+  it("finds releases by artist / title and by catalogue number, and needs one of them", async () => {
+    expect((await search({})).status).toBe(400);
+    expect((await search({ text: "  " })).status).toBe(400);
+
+    const byTitle = await json<Found>(await search({ text: "The Beatles / Rubber Soul" }));
+    expect(byTitle.candidates.map((c) => c.values.catalogueNumber)).toEqual([
+      "PMC 1267",
+      "CDP 7 46440 2",
+    ]);
+    const byCatno = await json<Found>(await search({ catalogueNumber: "PMC 1267" }));
+    expect(byCatno.total).toBe(2);
+    expect((await json<Found>(await search({ text: "Nobody Nothing" }))).candidates).toEqual([]);
+  });
+
+  it("is for editors", async () => {
+    expect((await world.viewer.post(`${base()}/lookup/search`, { text: "x" })).status).toBe(403);
+  });
+
+  it("merges Discogs' hits into one list and adds their IDs to the same release", async () => {
+    await world.owner.put(`${base()}/data-sources/discogs/credentials`, { token: GOOD_TOKEN });
+    const found = await json<Found>(await search({ text: "Rubber Soul" }));
+    // MusicBrainz' two, plus the Discogs release that isn't one of them.
+    expect(found.candidates).toHaveLength(3);
+    expect(found.candidates[0]?.ids).toEqual({ musicbrainz: RUBBER_SOUL_LP, discogs: "4001" });
+    expect(found.candidates[2]?.ids).toEqual({ discogs: "4002" });
+  });
+
+  it("creates the picked release without a barcode and marks it afterwards", async () => {
+    const picked = await json<{
+      status: string;
+      barcode: string | null;
+      values: Record<string, unknown>;
+      snapshot: { barcode: string | null; releaseIds: Record<string, string> };
+    }>(
+      await world.editor.post(`${base()}/lookup/release`, {
+        releaseIds: { musicbrainz: RUBBER_SOUL_LP },
+      }),
+    );
+    expect(picked).toMatchObject({
+      status: "found",
+      barcode: null,
+      values: { title: "Rubber Soul", catalogueNumber: "PMC 1267", format: "lp" },
+      snapshot: { barcode: null, releaseIds: { musicbrainz: RUBBER_SOUL_LP } },
+    });
+    const created = await world.editor.post(`${base()}/editions`, {
+      edition: {
+        type: "music",
+        title: "Rubber Soul",
+        creators: [{ name: "The Beatles", role: "artist" }],
+        details: { catalogueNumber: "PMC 1267" },
+      },
+      copy: {},
+      snapshot: picked.snapshot,
+    });
+    expect(created.status).toBe(201);
+    const { id } = await json<{ id: string }>(created);
+
+    const found = await json<Found>(await search({ text: "Rubber Soul" }));
+    expect(found.candidates[0]?.owned?.editionId).toBe(id);
+    expect(found.candidates[1]?.owned).toBeNull();
+
+    // A record without barcode is refreshed through its release IDs, not through a search.
+    sources.state.requests = [];
+    const preview = await json<{ status: string }>(
+      await world.editor.post(`${base()}/editions/${id}/refresh`),
+    );
+    expect(preview.status).toBe("differences");
+    expect(sources.state.requests).toEqual(["musicbrainz.org", "coverartarchive.org"]);
+  });
+
+  it("enriches a record entered by hand: the search picks the release, the refresh compares", async () => {
+    const created = await world.editor.post(`${base()}/editions`, {
+      edition: { type: "music", title: "Rubber Soul", creators: [], details: {} },
+      copy: {},
+    });
+    const { id } = await json<{ id: string }>(created);
+    const none = await world.editor.post(`${base()}/editions/${id}/refresh`);
+    expect(none.status).toBe(400);
+
+    const preview = await json<{
+      status: string;
+      differences: { field: string }[];
+      snapshot: { barcode: string | null };
+    }>(
+      await world.editor.post(`${base()}/editions/${id}/refresh`, {
+        releaseIds: { musicbrainz: RUBBER_SOUL_LP },
+      }),
+    );
+    expect(preview.status).toBe("differences");
+    expect(preview.differences.map((d) => d.field)).toEqual(
+      expect.arrayContaining(["creators", "publisher", "catalogueNumber", "year"]),
+    );
+    const applied = await world.editor.post(`${base()}/editions/${id}/refresh/apply`, {
+      fields: { publisher: "Parlophone", catalogueNumber: "PMC 1267" },
+      snapshot: preview.snapshot,
+    });
+    expect(applied.status).toBe(200);
+    const [edition] = await database.db.select().from(editions).where(eq(editions.id, id));
+    expect(edition).toMatchObject({ publisher: "Parlophone" });
+    expect((await database.db.select().from(editionSnapshots))[0]?.releaseIds).toEqual({
+      musicbrainz: RUBBER_SOUL_LP,
+    });
+  });
+
+  it("offers 'one more copy' for a candidate of the queue the collection already has", async () => {
+    const KIND_OF_BLUE = "0946382416216";
+    // The collection has the second pressing already.
+    await world.editor.post(`${base()}/editions`, {
+      edition: { type: "music", title: "Kind of Blue", creators: [], details: {} },
+      copy: {},
+      snapshot: {
+        barcode: null,
+        sources: ["musicbrainz"],
+        fetchedAt: new Date().toISOString(),
+        values: {
+          title: "Kind of Blue",
+          subtitle: null,
+          creators: [],
+          year: null,
+          publisher: null,
+          language: null,
+          pages: null,
+          format: null,
+        },
+        raw: {},
+        coverSourceHash: null,
+        releaseIds: { musicbrainz: "33333333-3333-4333-8333-333333333333" },
+      },
+    });
+    await scan(KIND_OF_BLUE, { condition: "good" });
+    await world.scanWorker.idle();
+    const [entry] = (await get("/scans/queue")).items as unknown as {
+      id: string;
+      candidates: { items: { owned: unknown }[] };
+    }[];
+    expect(entry?.candidates.items.map((c) => Boolean(c.owned))).toEqual([false, true]);
+
+    const copies0 = await countOf(copies);
+    const res = await world.editor.post(`${base()}/scans/${entry?.id}/pick`, { index: 1 });
+    expect(res.status).toBe(200);
+    expect(await countOf(copies)).toBe(copies0 + 1);
+    expect(await countOf(editions)).toBe(1);
+    expect(await statusOf(entry?.id ?? "")).toBe("resolved");
+  });
+});

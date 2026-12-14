@@ -122,6 +122,7 @@ function QueueEntry({
             candidates={item.candidates.items as unknown as CandidateView[]}
             total={item.candidates.total}
             pickLabel={t("queue.pick")}
+            ownedLabel={t("queue.anotherCopy")}
             pending={
               actions.pick.isPending && actions.pick.variables?.scanId === item.id
                 ? actions.pick.variables.index

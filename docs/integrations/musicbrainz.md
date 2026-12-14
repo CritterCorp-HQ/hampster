@@ -22,3 +22,6 @@ Record data and covers by barcode ([ADR 0105](../adr/0105-source-snapshot-and-co
   this source for this lookup.
 - **Tests:** `integrations/sources.test.ts`, `throttle.test.ts` and `capture/routes.test.ts`
   against the (hand-written) responses in `integrations/fixtures/musicbrainz/`.
+- **Search without barcode:** `GET /ws/2/release?query=catno:"…" AND artist:"…" AND release:"…"`
+  (`Artist / Title` is split at `/` or `-`, else the words are looked for in title and
+  artist), at most 20 hits.

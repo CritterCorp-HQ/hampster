@@ -46,6 +46,7 @@ import {
   validateEdition,
 } from "./edition-form.tsx";
 import { LookupField, LookupNotice, type LookupOutcome } from "./lookup-field.tsx";
+import { ReleaseSearch } from "./release-search.tsx";
 
 const LAST_TYPE_KEY = "hampster.lastMediaType";
 
@@ -109,7 +110,10 @@ export function AddMediaPage() {
     setRound((n) => n + 1);
   }, [queued.data, prefilled, edition.type]);
 
+  const [searching, setSearching] = useState(false);
+
   const resetLookup = () => {
+    setSearching(false);
     setCandidates(null);
     setFromLookup(false);
     setNotice(null);
@@ -129,16 +133,16 @@ export function AddMediaPage() {
       setCandidates(result);
       return;
     }
-    const isbn = result.barcode.startsWith("978") || result.barcode.startsWith("979");
+    const isbn = Boolean(result.barcode?.startsWith("978") || result.barcode?.startsWith("979"));
     if (result.status === "found") {
-      setEdition(draftFromLookup(result.values, result.barcode, result.type));
+      setEdition(draftFromLookup(result.values, result.barcode ?? "", result.type));
       const file = result.cover ? coverFile(result.cover.data) : null;
       setCover(file);
       if (file && result.cover) setSourceCover({ file, hash: result.cover.hash });
       setSnapshot(result.snapshot);
       setNotice({ found: true, outcomes: result.outcomes, unsupported: false });
     } else {
-      setEdition({ ...emptyEdition(isbn ? "book" : edition.type), barcode: result.barcode });
+      setEdition({ ...emptyEdition(isbn ? "book" : edition.type), barcode: result.barcode ?? "" });
       setCover(null);
       setNotice({ found: false, outcomes: result.outcomes, unsupported: result.unsupported });
     }
@@ -233,6 +237,36 @@ export function AddMediaPage() {
       <Card withBorder padding="lg">
         <Stack gap="md">
           <LookupField workspaceId={workspaceId} onResult={onLookup} />
+          <Anchor
+            component="button"
+            type="button"
+            size="sm"
+            style={{ alignSelf: "flex-start" }}
+            onClick={() => setSearching((open) => !open)}
+          >
+            {t("releaseSearch.link")}
+          </Anchor>
+          {searching && (
+            <ReleaseSearch
+              workspaceId={workspaceId}
+              pickLabel={t("candidates.pick")}
+              ownedLabel={t("edition.addCopyInstead")}
+              onPick={async (candidate) => {
+                if (candidate.owned) {
+                  const parsed = copyFromDraft(copy, currency, locale);
+                  if ("errors" in parsed) return setPriceError(true);
+                  await addCopy.mutateAsync({
+                    editionId: candidate.owned.editionId,
+                    copy: parsed.copy,
+                  });
+                  return done(candidate.owned.editionId, candidate.owned.title);
+                }
+                const result = await lookupRelease(workspaceId, null, candidate.ids);
+                setSearching(false);
+                onLookup(result);
+              }}
+            />
+          )}
           {notice && <LookupNotice {...notice} />}
           {candidates && (
             <Stack gap="xs">

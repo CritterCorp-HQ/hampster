@@ -3,13 +3,15 @@
  * entries, the refresh and the lookup of "Medium hinzufügen" (HAM-5; HAM-13 reuses it).
  */
 import type { SourceValues } from "@hampster/core";
-import { Button, Group, Image, Stack, Text } from "@mantine/core";
+import { Badge, Button, Group, Image, Stack, Text } from "@mantine/core";
 import { IconDisc } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 export interface CandidateView {
   values: Partial<SourceValues> & Pick<SourceValues, "title">;
   coverUrl: string | null;
+  /** The edition of this collection that already has this release. */
+  owned?: { editionId: string; title: string } | null;
 }
 
 export function CandidateList({
@@ -18,14 +20,17 @@ export function CandidateList({
   onPick,
   pending,
   pickLabel,
+  ownedLabel,
 }: {
   candidates: readonly CandidateView[];
   /** How many releases there were, when the list is cut. */
-  total?: number;
+  total?: number | undefined;
   onPick: (index: number) => void;
   /** The index being picked right now, if any. */
   pending?: number | null;
   pickLabel: string;
+  /** The action for a release the collection already has ("Noch ein Exemplar"); without it the release is only marked. */
+  ownedLabel?: string;
 }) {
   const { t } = useTranslation();
   return (
@@ -69,6 +74,11 @@ export function CandidateList({
               <Text size="xs" c="dimmed">
                 {facts.join(" · ")}
               </Text>
+              {candidate.owned && (
+                <Badge size="xs" variant="light" color="teal" w="fit-content" mt={2}>
+                  {t("candidates.owned", { title: candidate.owned.title })}
+                </Badge>
+              )}
             </Stack>
             <Button
               size="xs"
@@ -76,7 +86,7 @@ export function CandidateList({
               disabled={pending !== null && pending !== undefined && pending !== index}
               onClick={() => onPick(index)}
             >
-              {pickLabel}
+              {candidate.owned && ownedLabel ? ownedLabel : pickLabel}
             </Button>
           </Group>
         );

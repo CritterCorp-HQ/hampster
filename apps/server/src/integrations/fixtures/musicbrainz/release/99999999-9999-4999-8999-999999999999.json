@@ -1,0 +1,30 @@
+{
+  "id": "99999999-9999-4999-8999-999999999999",
+  "title": "Rubber Soul",
+  "date": "1987",
+  "country": "DE",
+  "artist-credit": [
+    {
+      "name": "The Beatles",
+      "artist": {
+        "name": "The Beatles"
+      }
+    }
+  ],
+  "label-info": [
+    {
+      "catalog-number": "CDP 7 46440 2",
+      "label": {
+        "name": "Parlophone"
+      }
+    }
+  ],
+  "media": [
+    {
+      "format": "CD"
+    }
+  ],
+  "release-group": {
+    "primary-type": "Album"
+  }
+}

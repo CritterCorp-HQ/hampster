@@ -73,7 +73,17 @@ export async function createFakeSources() {
         const body = fixture(`musicbrainz/release/${id}.json`);
         return new Response(body ?? "{}", { status: body ? 200 : 404 });
       }
-      const code = /\d{12,13}/.exec(u.searchParams.get("query") ?? "")?.[0] ?? "";
+      const query = u.searchParams.get("query") ?? "";
+      // A search without barcode (the fixtures know "rubber soul" and nothing else).
+      if (!/\d{12,13}/.test(query))
+        return new Response(
+          fixture(
+            /rubber soul|PMC 1267/i.test(query)
+              ? "musicbrainz/search-rubber-soul.json"
+              : "musicbrainz/not-found.json",
+          ),
+        );
+      const code = /\d{12,13}/.exec(query)?.[0] ?? "";
       return new Response(
         fixture(`musicbrainz/${code}.json`) ?? fixture("musicbrainz/not-found.json"),
       );
@@ -95,6 +105,16 @@ export async function createFakeSources() {
         const body = fixture(`discogs/release/${id}.json`);
         return new Response(body ?? "{}", { status: body ? 200 : 404 });
       }
+      if (!u.searchParams.has("barcode"))
+        return new Response(
+          fixture(
+            /rubber soul|PMC 1267/i.test(
+              `${u.searchParams.get("q")} ${u.searchParams.get("catno")}`,
+            )
+              ? "discogs/search-rubber-soul.json"
+              : "discogs/not-found.json",
+          ),
+        );
       const code = u.searchParams.get("barcode") ?? "";
       return new Response(fixture(`discogs/${code}.json`) ?? fixture("discogs/not-found.json"));
     }

@@ -8,19 +8,27 @@
 import {
   type Candidate,
   fold,
-  type MUSIC_SOURCES,
+  MAX_SEARCH_CANDIDATES,
+  MUSIC_SOURCES,
   mergeEqualCandidates,
   mergeSources,
   type ReleaseIds,
   type SourceId,
   type SourceValues,
+  sameRelease,
   type ValueField,
 } from "@hampster/core";
 import type { ProcessedCover } from "../catalog/covers.ts";
 import { fetchCover } from "./covers.ts";
 import { discogs } from "./discogs.ts";
 import { type LookupResult, SOURCE_TIMEOUT_MS, type SourceOutcome } from "./lookup.ts";
-import { type MusicContext, type MusicSource, musicbrainz, type Release } from "./musicbrainz.ts";
+import {
+  type MusicContext,
+  type MusicSource,
+  musicbrainz,
+  type Release,
+  type ReleaseQuery,
+} from "./musicbrainz.ts";
 import { SourceError } from "./types.ts";
 
 type MusicSourceId = (typeof MUSIC_SOURCES)[number];
@@ -110,6 +118,40 @@ export async function findMusic({
   return { candidates: mergeEqualCandidates(found), outcomes };
 }
 
+/**
+ * The releases that fit a catalogue number or artist/title: MusicBrainz first, then the Discogs
+ * hits that aren't the same release (those add their ID to the MusicBrainz candidate).
+ */
+export async function searchMusic({
+  query,
+  ...asking
+}: Asking & { query: ReleaseQuery }): Promise<MusicSearch & { total: number }> {
+  const outcomes: SourceOutcome[] = [];
+  const on = (id: MusicSourceId) => asking.enabled.includes(id);
+  const found: MusicCandidate[] = [];
+  for (const id of MUSIC_SOURCES.filter(on)) {
+    const releases = await ask(
+      id,
+      outcomes,
+      async () => await MUSIC[id].search(query, contextOf(id, asking)),
+    );
+    for (const release of releases ?? []) {
+      const candidate = fromRelease(id, release);
+      const same = found.find(
+        (other) => !other.ids[id] && sameRelease(other.values, candidate.values),
+      );
+      if (same) same.ids = { ...candidate.ids, ...same.ids };
+      else found.push(candidate);
+    }
+  }
+  const candidates = mergeEqualCandidates(found);
+  return {
+    candidates: candidates.slice(0, MAX_SEARCH_CANDIDATES),
+    total: candidates.length,
+    outcomes,
+  };
+}
+
 /** Per source the last outcome that says more than "didn't know". */
 export function settleOutcomes(outcomes: SourceOutcome[]): SourceOutcome[] {
   const byId = new Map<SourceId, SourceOutcome>();
@@ -133,6 +175,7 @@ export async function findMusicById({
   ...asking
 }: Asking & {
   ids: ReleaseIds;
+  /** Empty for a release found without a barcode. */
   barcode: string;
   fallback?: MusicCandidate;
 }): Promise<{ candidate: MusicCandidate | null; outcomes: SourceOutcome[] }> {
@@ -155,7 +198,7 @@ export async function findMusicById({
     }
   }
 
-  if (on("discogs") && !known.discogs && known.musicbrainz) {
+  if (on("discogs") && !known.discogs && known.musicbrainz && barcode) {
     const mb = parts[0] ?? fallback;
     // Same barcode and catalogue number; ambiguous means no Discogs data.
     const hits = await ask(
@@ -205,7 +248,7 @@ export async function musicResult({
   fetch,
   timeoutMs = SOURCE_TIMEOUT_MS,
 }: {
-  barcode: string;
+  barcode: string | null;
   candidate: MusicCandidate;
   outcomes: SourceOutcome[];
   fetch: typeof globalThis.fetch;

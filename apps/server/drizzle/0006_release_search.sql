@@ -1,0 +1,1 @@
+ALTER TABLE "edition_snapshots" ALTER COLUMN "barcode" DROP NOT NULL;

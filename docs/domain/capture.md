@@ -39,7 +39,8 @@ goes to the record sources ([ADR 0107](../adr/0107-routing-by-code-and-type-cand
 Releases equal in every field we fill are merged; one left is added at once, several become an
 `ambiguous` entry whose candidates (cover, label, catalogue number, country, year, format) the
 queue lists, with "weitere über die Suche" when there are more than 10. Picking one creates it
-with the scan's copy defaults. Records are slower in the worker (MusicBrainz allows one request a
+with the scan's copy defaults; a candidate the collection already has (its release ID is in a
+snapshot) is marked and offers "Noch ein Exemplar" instead (scan `resolved`). Records are slower in the worker (MusicBrainz allows one request a
 second), which the asynchronous worker absorbs.
 
 ## Copy defaults

@@ -1,0 +1,36 @@
+{
+  "results": [
+    {
+      "id": 4001,
+      "type": "release",
+      "title": "The Beatles - Rubber Soul",
+      "year": "1965",
+      "country": "UK",
+      "label": ["Parlophone"],
+      "catno": "PMC 1267",
+      "formats": [
+        {
+          "name": "Vinyl",
+          "qty": "1",
+          "descriptions": ["LP", "Album"]
+        }
+      ]
+    },
+    {
+      "id": 4002,
+      "type": "release",
+      "title": "The Beatles - Rubber Soul",
+      "year": "1966",
+      "country": "US",
+      "label": ["Capitol"],
+      "catno": "T 2442",
+      "formats": [
+        {
+          "name": "Vinyl",
+          "qty": "1",
+          "descriptions": ["LP", "Album"]
+        }
+      ]
+    }
+  ]
+}

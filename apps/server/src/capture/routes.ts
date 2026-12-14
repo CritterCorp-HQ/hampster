@@ -75,6 +75,64 @@ export function captureRoutes({
       .leftJoin(editionCovers, eq(editionCovers.editionId, scans.editionId))
       .leftJoin(users, eq(users.id, scans.createdBy));
 
+  /** Marks the releases of an `ambiguous` entry that the collection already has. */
+  async function withOwned<T extends { candidates: { items: unknown[]; total: number } | null }>(
+    workspaceId: string,
+    items: T[],
+  ) {
+    return Promise.all(
+      items.map(async (item) =>
+        item.candidates
+          ? {
+              ...item,
+              candidates: {
+                total: item.candidates.total,
+                items: await lookup.markOwned(
+                  workspaceId,
+                  item.candidates.items as ScanCandidate[],
+                ),
+              },
+            }
+          : item,
+      ),
+    );
+  }
+
+  /**
+   * Adds one copy with the scan's defaults to an edition of the collection and resolves the scan
+   * (`exists` or `ambiguous`); `null` if the scan was in another state, `"gone"` if the edition is.
+   */
+  async function addCopyOf(scan: typeof scans.$inferSelect, editionId: string) {
+    return db.transaction(async (tx) => {
+      const [edition] = await tx
+        .select({ id: editions.id })
+        .from(editions)
+        .where(and(eq(editions.id, editionId), eq(editions.workspaceId, scan.workspaceId)))
+        .for("update");
+      if (!edition) return "gone" as const;
+      const [marked] = await tx
+        .update(scans)
+        .set({
+          status: "resolved",
+          editionId: edition.id,
+          candidates: null,
+          finishedAt: new Date(),
+        })
+        .where(and(eq(scans.id, scan.id), inArray(scans.status, ["exists", "ambiguous"])))
+        .returning({ id: scans.id });
+      if (!marked) return null;
+      const [copy] = await tx
+        .insert(copies)
+        .values({ editionId: edition.id, condition: scan.condition, acquiredOn: scan.acquiredOn })
+        .returning({ id: copies.id });
+      await tx
+        .update(scans)
+        .set({ copyId: copy?.id ?? null })
+        .where(eq(scans.id, scan.id));
+      return { editionId: edition.id };
+    });
+  }
+
   async function findScan(workspaceId: string, scanId: string) {
     if (!isUuid(scanId)) return undefined;
     const [row] = await db
@@ -162,7 +220,10 @@ export function captureRoutes({
           .where(where)
           .orderBy(scans.createdAt, scans.id)
           .limit(QUEUE_LIMIT);
-        return c.json({ items, total: total?.n ?? 0 });
+        return c.json({
+          items: await withOwned(c.get("workspace").id, items),
+          total: total?.n ?? 0,
+        });
       })
 
       .get("/:workspaceId/scans/:scanId", requireWorkspaceRole("editor"), async (c) => {
@@ -236,34 +297,8 @@ export function captureRoutes({
       .post("/:workspaceId/scans/:scanId/copy", requireWorkspaceRole("editor"), async (c) => {
         const scan = await findScan(c.get("workspace").id, c.req.param("scanId"));
         if (!scan) return c.json(notFound, 404);
-        const result = await db.transaction(async (tx) => {
-          if (scan.status !== "exists" || !scan.editionId) return null;
-          const [edition] = await tx
-            .select({ id: editions.id })
-            .from(editions)
-            .where(and(eq(editions.id, scan.editionId), eq(editions.workspaceId, scan.workspaceId)))
-            .for("update");
-          if (!edition) return "gone" as const;
-          const [marked] = await tx
-            .update(scans)
-            .set({ status: "resolved", finishedAt: new Date() })
-            .where(and(eq(scans.id, scan.id), eq(scans.status, "exists")))
-            .returning({ id: scans.id });
-          if (!marked) return null;
-          const [copy] = await tx
-            .insert(copies)
-            .values({
-              editionId: edition.id,
-              condition: scan.condition,
-              acquiredOn: scan.acquiredOn,
-            })
-            .returning({ id: copies.id });
-          await tx
-            .update(scans)
-            .set({ copyId: copy?.id ?? null })
-            .where(eq(scans.id, scan.id));
-          return { editionId: edition.id };
-        });
+        if (scan.status !== "exists" || !scan.editionId) return c.json(wrongState, 409);
+        const result = await addCopyOf(scan, scan.editionId);
         if (result === "gone") return c.json(notFound, 404);
         if (!result) return c.json(wrongState, 409);
         return c.json(result);
@@ -282,6 +317,15 @@ export function captureRoutes({
             c.req.valid("json").index
           ];
           if (!picked) return c.json(notFound, 404);
+
+          // A release the collection has already: one more copy, not a second edition.
+          const [owned] = await lookup.markOwned(scan.workspaceId, [picked]);
+          if (owned?.owned) {
+            const copied = await addCopyOf(scan, owned.owned.editionId);
+            if (copied === "gone") return c.json(notFound, 404);
+            if (!copied) return c.json(wrongState, 409);
+            return c.json({ editionId: owned.owned.editionId, status: "resolved" as const });
+          }
 
           const located = await lookup.locateById(scan.workspaceId, scan.code, picked.ids);
           if (located.kind !== "found") return c.json({ error: "unreachable" as const }, 503);

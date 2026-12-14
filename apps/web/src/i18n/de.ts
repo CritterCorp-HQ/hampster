@@ -440,8 +440,20 @@ export const de = {
     discs_other: "{{count}} Tonträger",
     more_one: "Eine weitere Veröffentlichung – nutze die Suche.",
     more_other: "{{count}} weitere Veröffentlichungen – nutze die Suche.",
+    owned: "schon in der Sammlung: {{title}}",
     pick: "Das ist es",
     title: "Mehrere Treffer – welche Veröffentlichung ist es?",
+  },
+  releaseSearch: {
+    link: "Ohne Barcode suchen",
+    catalogueNumber: "Katalognummer",
+    text: "Künstler / Titel",
+    textHint: "Zum Beispiel „The Beatles / Abbey Road“ oder nur ein Stichwort.",
+    search: "Suchen",
+    none: "Dazu wurde nichts gefunden.",
+    noSource: "Es ist keine Datenquelle für Tonträger eingeschaltet.",
+    refreshHint:
+      "Für dieses Medium gibt es keinen Barcode. Such die Veröffentlichung aus, mit der die Angaben verglichen werden sollen.",
   },
   mediaTypes: {
     book: "Buch",

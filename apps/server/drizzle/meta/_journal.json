@@ -43,6 +43,13 @@
       "when": 1797260132293,
       "tag": "0005_source_credentials",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797260463624,
+      "tag": "0006_release_search",
+      "breakpoints": true
     }
   ]
 }

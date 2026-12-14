@@ -33,8 +33,8 @@ export type SourceOutcome =
   | { id: SourceId; status: "error"; message: string };
 
 export interface LookupResult {
-  /** The code that was looked up. */
-  barcode: string;
+  /** The code that was looked up; null for a release found without one. */
+  barcode: string | null;
   values: SourceValues;
   origin: Partial<Record<ValueField, SourceId>>;
   outcomes: SourceOutcome[];

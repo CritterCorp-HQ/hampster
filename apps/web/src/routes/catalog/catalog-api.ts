@@ -182,12 +182,25 @@ export async function lookupIsbn(workspaceId: string, code: string, signal?: Abo
 /** One release the person picked from a candidate list (HAM-5). */
 export async function lookupRelease(
   workspaceId: string,
-  code: string,
+  code: string | null,
   releaseIds: Record<string, string>,
 ) {
   const res = await api.workspaces[":workspaceId"].lookup.release.$post({
     param: { workspaceId },
     json: { code, releaseIds },
+  });
+  if (!res.ok) return failure(res);
+  return res.json();
+}
+
+/** Releases by catalogue number or artist / title, without a barcode (HAM-5). */
+export async function searchReleases(
+  workspaceId: string,
+  query: { catalogueNumber?: string; text?: string },
+) {
+  const res = await api.workspaces[":workspaceId"].lookup.search.$post({
+    param: { workspaceId },
+    json: query,
   });
   if (!res.ok) return failure(res);
   return res.json();

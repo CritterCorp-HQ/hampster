@@ -421,3 +421,26 @@ export function mergeEqualCandidates<T extends Candidate>(candidates: readonly T
   }
   return [...byKey.values()];
 }
+
+/** Candidates a search without barcode lists at most; the capture queue lists fewer. */
+export const MAX_SEARCH_CANDIDATES = 20;
+
+const normalizedCatalogueNumber = (value: string | null) =>
+  fold(value ?? "").replace(/[^a-z0-9]/g, "");
+
+/**
+ * Whether two releases from different sources are the same: the same catalogue number and year,
+ * or, without a catalogue number on either side, the same title, label and year. A missing year
+ * doesn't contradict.
+ */
+export function sameRelease(a: SourceValues, b: SourceValues): boolean {
+  if (a.year !== null && b.year !== null && a.year !== b.year) return false;
+  const catA = normalizedCatalogueNumber(a.catalogueNumber);
+  const catB = normalizedCatalogueNumber(b.catalogueNumber);
+  if (catA && catB) return catA === catB;
+  if (catA || catB) return false;
+  return (
+    fold(a.title ?? "") === fold(b.title ?? "") &&
+    fold(a.publisher ?? "") === fold(b.publisher ?? "")
+  );
+}

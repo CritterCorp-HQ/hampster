@@ -63,7 +63,7 @@ HAM-2, for books by ISBN; the decisions are in
   credentials, at most 3 redirects, each checked), processed like an upload and never hotlinked;
   placeholders count as no cover.
 - **Corrections and refresh:** "Daten aktualisieren" on the edition page (editors, with an
-  ISBN barcode, or any barcode for records) shows a dialog per differing field; uncorrected fields are preselected, fields
+  ISBN barcode, or for any record) shows a dialog per differing field; uncorrected fields are preselected, fields
   the person changed (and an uploaded cover) are marked "von dir geändert" and not selected.
   Editions without a snapshot can be enriched the same way. "Alles aktuell" if nothing differs.
 - **Records (HAM-5):** a non-ISBN EAN (or the type "Musik") is looked up at
@@ -78,6 +78,18 @@ HAM-2, for books by ISBN; the decisions are in
   [Discogs](../integrations/discogs.md)): MusicBrainz wins per field, Discogs fills gaps. The
   token is checked when saved (`PUT …/data-sources/:source/credentials`, `DELETE` removes it) and
   never returned, only masked.
+- **Search without barcode (HAM-5):** for records "Medium hinzufügen" has the link "Ohne Barcode
+  suchen" with the fields "Katalognummer" and "Künstler / Titel" (at least one). It asks
+  MusicBrainz and, with a token, Discogs and lists at most 20 candidates, one per release (a
+  Discogs hit that is the same release as a MusicBrainz one adds its ID to it). Picking one fills
+  the form, including a snapshot with the release IDs and without a barcode
+  (`POST …/lookup/search`, `POST …/lookup/release` with an optional `code`). The capture screen
+  stays barcode-only. In every candidate list a release whose ID is in a snapshot of this
+  collection is marked; "Medium hinzufügen" and the queue then offer "Noch ein Exemplar" instead
+  of a new edition. Release IDs are not unique; the barcode stays unique.
+- **Enriching records by hand:** "Daten aktualisieren" also works for records without barcode and
+  snapshot: it opens the search, prefilled with artist / title and catalogue number, and picking
+  a candidate leads to the usual comparison dialog (ADR 0105).
 - **Attribution:** the edition page permanently shows "Daten von … · abgerufen am …".
 - **Settings** ("Datenquellen", owners): each source on or off (default on) with its last success
   and last error (green, yellow, red). Disabled sources are not asked.
