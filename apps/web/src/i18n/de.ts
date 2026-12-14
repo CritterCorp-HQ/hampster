@@ -5,7 +5,7 @@
 export const de = {
   common: {
     appName: "Hampster",
-    tagline: "Selbst gehostet, für dich und deine Leute.",
+    tagline: "Für alles, was du hamsterst.",
     language: "Sprache",
   },
   nav: {
@@ -89,15 +89,15 @@ export const de = {
   },
   roles: { owner: "Besitzer", editor: "Bearbeiter", viewer: "Betrachter" },
   roleHints: {
-    owner: "Alles, auch Mitglieder verwalten und den Arbeitsbereich löschen",
+    owner: "Alles, auch Mitglieder verwalten und die Sammlung löschen",
     editor: "Inhalte bearbeiten",
     viewer: "Nur lesen",
   },
   shell: {
     navigation: "Navigation",
-    workspace: "Arbeitsbereich",
-    newWorkspace: "Neuer Arbeitsbereich …",
-    allWorkspaces: "Alle Arbeitsbereiche",
+    workspace: "Sammlung",
+    newWorkspace: "Neue Sammlung …",
+    allWorkspaces: "Alle Sammlungen",
     account: "Konto & Sicherheit",
     logout: "Abmelden",
     loggedInAs: "Angemeldet als {{name}}",
@@ -226,7 +226,7 @@ export const de = {
     created: "Erstellt",
     lastActive: "Zuletzt aktiv",
     never: "nie",
-    workspaces: "Arbeitsbereiche",
+    workspaces: "Sammlungen",
     noWorkspaces: "keine",
     status: "Status",
     active: "Aktiv",
@@ -241,31 +241,31 @@ export const de = {
     loadFailed: "Die Benutzer konnten nicht geladen werden.",
     disableTitle: "{{name}} deaktivieren?",
     disableBody:
-      "{{name}} wird sofort auf allen Geräten abgemeldet und kann sich nicht mehr anmelden. Offene Einladungen von {{name}} werden widerrufen. Arbeitsbereiche und Daten bleiben unverändert.",
+      "{{name}} wird sofort auf allen Geräten abgemeldet und kann sich nicht mehr anmelden. Offene Einladungen von {{name}} werden widerrufen. Sammlungen und Daten bleiben unverändert.",
     deleteTitle: "{{name}} endgültig löschen?",
     deleteBody:
-      "Das Konto, alle Sitzungen und die Mitgliedschaften von {{name}} werden gelöscht. Das lässt sich nicht rückgängig machen. Die Arbeitsbereiche anderer bleiben bestehen.",
+      "Das Konto, alle Sitzungen und die Mitgliedschaften von {{name}} werden gelöscht. Das lässt sich nicht rückgängig machen. Die Sammlungen anderer bleiben bestehen.",
     deleteBlocked:
-      "{{name}} ist der einzige Besitzer von Arbeitsbereichen, die auch andere nutzen. Solange kein anderes Mitglied zum Besitzer gemacht wurde, lässt sich das Konto nicht löschen. Das muss {{name}} selbst in den Mitgliedern des Arbeitsbereichs tun (ein deaktiviertes Konto dafür zuerst wieder aktivieren). Bis dahin kannst du das Konto nur deaktivieren. Betroffene Arbeitsbereiche:",
+      "{{name}} ist der einzige Besitzer von Sammlungen, die auch andere nutzen. Solange kein anderes Mitglied zum Besitzer gemacht wurde, lässt sich das Konto nicht löschen. Das muss {{name}} selbst in den Mitgliedern der Sammlung tun (ein deaktiviertes Konto dafür zuerst wieder aktivieren). Bis dahin kannst du das Konto nur deaktivieren. Betroffene Sammlungen:",
     deleteOwnWorkspaces:
-      "{{name}} ist das einzige Mitglied dieser Arbeitsbereiche. Sie werden mit dem Konto unwiderruflich gelöscht:",
-    deleteOwnWorkspacesConfirm: "Ja, diese Arbeitsbereiche mit löschen",
+      "{{name}} ist das einzige Mitglied dieser Sammlungen. Sie werden mit dem Konto unwiderruflich gelöscht:",
+    deleteOwnWorkspacesConfirm: "Ja, diese Sammlungen mit löschen",
     membersCount_one: "{{count}} Mitglied",
     membersCount_other: "{{count}} Mitglieder",
     errors: {
       instance_owner: "Der Instanzbesitzer kann nicht deaktiviert oder gelöscht werden.",
       not_found: "Dieses Konto gibt es nicht mehr.",
       owns_shared_workspaces:
-        "Das Konto ist letzter Besitzer eines gemeinsamen Arbeitsbereichs und kann nicht gelöscht werden.",
+        "Das Konto ist letzter Besitzer einer gemeinsamen Sammlung und kann nicht gelöscht werden.",
       owns_workspaces:
-        "Das Konto besitzt noch Arbeitsbereiche. Bitte bestätige, dass sie gelöscht werden.",
+        "Das Konto besitzt noch Sammlungen. Bitte bestätige, dass sie gelöscht werden.",
     },
   },
   invite: {
     invalidTitle: "Einladung ungültig",
     invalidBody:
       "Dieser Link ist abgelaufen oder wurde schon benutzt. Bitte lass dir einen neuen schicken.",
-    summary: "{{inviter}} lädt dich in den Arbeitsbereich „{{workspace}}“ ein, als {{role}}.",
+    summary: "{{inviter}} lädt dich in die Sammlung „{{workspace}}“ ein, als {{role}}.",
     onlyForEmail: "Die Einladung gilt nur für {{email}}.",
     join: "Beitreten",
     createAccount: "Konto erstellen und beitreten",
@@ -277,15 +277,15 @@ export const de = {
     mismatch: "Diese Einladung ist für eine andere E-Mail-Adresse bestimmt.",
   },
   workspaces: {
-    title: "Arbeitsbereiche",
-    empty: "Du hast noch keinen Arbeitsbereich. Lege deinen ersten an.",
-    createTitle: "Neuer Arbeitsbereich",
+    title: "Sammlungen",
+    empty: "Du hast noch keine Sammlung. Lege deine erste an.",
+    createTitle: "Neue Sammlung",
     name: "Name",
     namePlaceholder: "z. B. Zuhause",
-    create: "Arbeitsbereich anlegen",
+    create: "Sammlung anlegen",
     open: "Öffnen",
-    loadFailed: "Die Arbeitsbereiche konnten nicht geladen werden.",
-    createFailed: "Der Arbeitsbereich konnte nicht angelegt werden.",
+    loadFailed: "Die Sammlungen konnten nicht geladen werden.",
+    createFailed: "Die Sammlung konnte nicht angelegt werden.",
   },
   workspace: {
     manage: "Verwalten",
@@ -296,8 +296,8 @@ export const de = {
     settings: "Einstellungen",
     rename: "Umbenennen",
     save: "Speichern",
-    delete: "Arbeitsbereich löschen",
-    deleteConfirm: "Der Arbeitsbereich „{{name}}“ wird mit allen Inhalten endgültig gelöscht.",
+    delete: "Sammlung löschen",
+    deleteConfirm: "Die Sammlung „{{name}}“ wird mit allen Inhalten endgültig gelöscht.",
     deleteReally: "Endgültig löschen",
     cancel: "Abbrechen",
   },
@@ -308,8 +308,8 @@ export const de = {
     role: "Rolle",
     you: "du",
     remove: "Entfernen",
-    leave: "Arbeitsbereich verlassen",
-    lastOwner: "Ein Arbeitsbereich braucht mindestens einen Besitzer.",
+    leave: "Sammlung verlassen",
+    lastOwner: "Eine Sammlung braucht mindestens einen Besitzer.",
     failed: "Das hat nicht geklappt.",
     invitations: "Einladungen",
     invitationsIntro:
