@@ -3,8 +3,9 @@
  * so the data obeys the same rules as data a person enters. Only what the API cannot do (e.g.
  * state an import or a background job would leave) is written directly through `db`.
  */
+import sharp from "sharp";
 import type { Database } from "../db/client.ts";
-import type { DemoDataset, DemoWorkspace } from "./dataset.ts";
+import type { DemoDataset, DemoMedia, DemoWorkspace } from "./dataset.ts";
 
 /** What the seed needs from a client: requests to `/api/…` with a session. */
 export interface ApiClient {
@@ -69,6 +70,7 @@ async function call<T = Record<string, unknown>>(
 
 export interface SeedSummary {
   workspaces: number;
+  editions: number;
 }
 
 export async function seedDemo({
@@ -89,7 +91,7 @@ export async function seedDemo({
   await call(owner, "POST", "/auth/sign-up/email", dataset.owner);
 
   const main = await seedWorkspace({ db, client: owner, workspace: dataset.main, today, log });
-  await seedWorkspace({ db, client: owner, workspace: dataset.second, today, log });
+  const second = await seedWorkspace({ db, client: owner, workspace: dataset.second, today, log });
 
   const invite = await call<{ url: string }>(owner, "POST", `/workspaces/${main.id}/invitations`, {
     role: "editor",
@@ -99,10 +101,10 @@ export async function seedDemo({
   });
   await call(owner, "POST", `/workspaces/${main.id}/invitations`, dataset.invitation);
 
-  return { workspaces: 2 };
+  return { workspaces: 2, editions: main.editions + second.editions };
 }
 
-/** Creates one workspace; the app's domain data for it is loaded here. */
+/** Creates one workspace and loads its media. */
 async function seedWorkspace({
   client,
   workspace,
@@ -113,7 +115,67 @@ async function seedWorkspace({
   workspace: DemoWorkspace;
   today: string;
   log: (message: string) => void;
-}): Promise<{ id: string }> {
+}): Promise<{ id: string; editions: number }> {
   log(`workspace ${workspace.name}`);
-  return call<{ id: string }>(client, "POST", "/workspaces", { name: workspace.name });
+  const { id } = await call<{ id: string }>(client, "POST", "/workspaces", {
+    name: workspace.name,
+  });
+  for (const media of workspace.media) await seedMedia(client, id, media);
+  return { id, editions: workspace.media.length };
+}
+
+async function seedMedia(client: ApiClient, workspaceId: string, media: DemoMedia) {
+  const [first = {}, ...more] = media.copies;
+  const base = `/workspaces/${workspaceId}/editions`;
+  const { id } = await call<{ id: string }>(client, "POST", base, {
+    edition: media.edition,
+    copy: first,
+  });
+  for (const copy of more) await call(client, "POST", `${base}/${id}/copies`, copy);
+  if (media.cover) {
+    const data = await placeholderCover(media);
+    await call(client, "PUT", `${base}/${id}/cover`, { data: data.toString("base64") });
+  }
+}
+
+const escapeXml = (text: string) => text.replace(/[<>&"']/g, (char) => `&#${char.charCodeAt(0)};`);
+
+/** Splits a title into lines of about `width` characters. */
+function wrap(text: string, width: number): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(" ")) {
+    if (line && line.length + word.length + 1 > width) {
+      lines.push(line);
+      line = word;
+    } else line = line ? `${line} ${word}` : word;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+/**
+ * A plain generated cover (no real artwork in the demo): the colour, the title and the first
+ * creator. Records get square covers, everything else upright ones.
+ */
+function placeholderCover({ edition, cover }: DemoMedia): Promise<Buffer> {
+  const square = edition.type === "music";
+  const width = 400;
+  const height = square ? 400 : 600;
+  const titleLines = wrap(edition.title, 16);
+  const creator = edition.creators?.[0]?.name ?? "";
+  const text = titleLines
+    .map(
+      (line, i) =>
+        `<text x="32" y="${90 + i * 46}" font-size="38" font-weight="700">${escapeXml(line)}</text>`,
+    )
+    .join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
+    <rect width="100%" height="100%" fill="${cover}"/>
+    <rect x="16" y="16" width="${width - 32}" height="${height - 32}" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="3"/>
+    <g fill="#ffffff" font-family="Helvetica, Arial, sans-serif">${text}
+      <text x="32" y="${height - 44}" font-size="24" fill-opacity="0.85">${escapeXml(creator)}</text>
+    </g>
+  </svg>`;
+  return sharp(Buffer.from(svg)).png().toBuffer();
 }

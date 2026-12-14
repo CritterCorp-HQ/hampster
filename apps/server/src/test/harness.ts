@@ -4,6 +4,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { createApp } from "../app.ts";
@@ -27,7 +28,7 @@ const fastPasswordHasher: NonNullable<AuthOptions["passwordHasher"]> = {
 export const APP_URL = "http://localhost:3000";
 
 export async function createTestDatabase() {
-  const client = new PGlite();
+  const client = new PGlite({ extensions: { pg_trgm } });
   const pglite = drizzle(client, drizzleOptions);
   await migrate(pglite, { migrationsFolder });
   const db = pglite as unknown as Database;

@@ -1,0 +1,244 @@
+/** "Medium hinzufügen": a new edition with its first copy and, optionally, a cover. */
+import type { MediaType } from "@hampster/core";
+import {
+  Accordion,
+  Alert,
+  Anchor,
+  Button,
+  Card,
+  Checkbox,
+  Group,
+  Stack,
+  Text,
+  Title,
+} from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import { IconAlertTriangle, IconArrowLeft } from "@tabler/icons-react";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { type FormEvent, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useFormat } from "../../i18n/format.ts";
+import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
+import { ApiError, settingsQuery, useCatalogMutations } from "./catalog-api.ts";
+import { CoverPicker } from "./cover-editor.tsx";
+import {
+  type CopyDraft,
+  CopyFields,
+  copyFromDraft,
+  type EditionDraft,
+  type EditionErrors,
+  EditionFields,
+  editionFromDraft,
+  emptyCopy,
+  emptyEdition,
+  validateEdition,
+} from "./edition-form.tsx";
+
+const LAST_TYPE_KEY = "hampster.lastMediaType";
+
+function readLastType(): MediaType {
+  try {
+    const stored = localStorage.getItem(LAST_TYPE_KEY);
+    return stored === "film" || stored === "music" || stored === "other" ? stored : "book";
+  } catch {
+    return "book";
+  }
+}
+
+export function AddMediaPage() {
+  const { t } = useTranslation();
+  const { locale } = useFormat();
+  const workspaceId = useWorkspaceId();
+  const workspace = useCurrentWorkspace();
+  const navigate = useNavigate();
+  const settings = useQuery(settingsQuery(workspaceId));
+  const currency = settings.data?.currency ?? "EUR";
+  const { createEdition, addCopy } = useCatalogMutations(workspaceId);
+
+  const [edition, setEdition] = useState<EditionDraft>(() => emptyEdition(readLastType()));
+  const [copy, setCopy] = useState<CopyDraft>(emptyCopy);
+  const [cover, setCover] = useState<File | null>(null);
+  const [errors, setErrors] = useState<EditionErrors>({});
+  const [priceError, setPriceError] = useState(false);
+  const [another, setAnother] = useState(false);
+  // Bumped to remount the form (focus on the title) for the next item.
+  const [round, setRound] = useState(0);
+  const [existing, setExisting] = useState<{ editionId: string; title: string } | null>(null);
+
+  const done = async (editionId: string, title: string, coverFailed = false) => {
+    notifications.show({ color: "teal", message: t("edition.saved", { title }) });
+    if (coverFailed) notifications.show({ color: "red", message: t("edition.coverFailed") });
+    if (another) {
+      // The type stays, everything else starts over.
+      setEdition(emptyEdition(edition.type));
+      setCopy(emptyCopy());
+      setCover(null);
+      setExisting(null);
+      setRound((n) => n + 1);
+      window.scrollTo({ top: 0 });
+    } else {
+      await navigate({
+        to: "/workspaces/$workspaceId/media/$editionId",
+        params: { workspaceId, editionId },
+      });
+    }
+  };
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setExisting(null);
+    const found = validateEdition(edition, t);
+    const parsed = copyFromDraft(copy, currency, locale);
+    setErrors(found);
+    setPriceError("errors" in parsed);
+    if (Object.keys(found).length > 0 || "errors" in parsed) return;
+    try {
+      localStorage.setItem(LAST_TYPE_KEY, edition.type);
+    } catch {
+      // Only a convenience.
+    }
+    const input = editionFromDraft(edition);
+    try {
+      const created = await createEdition.mutateAsync({
+        edition: input,
+        copy: parsed.copy,
+        cover,
+      });
+      await done(created.id, input.title, created.coverFailed);
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "barcode_exists") {
+        setExisting({
+          editionId: String(error.body.editionId),
+          title: String(error.body.title),
+        });
+      }
+    }
+  };
+
+  const addCopyInstead = async () => {
+    if (!existing) return;
+    const parsed = copyFromDraft(copy, currency, locale);
+    if ("errors" in parsed) return setPriceError(true);
+    await addCopy.mutateAsync({ editionId: existing.editionId, copy: parsed.copy });
+    await done(existing.editionId, existing.title);
+  };
+
+  const error = createEdition.error ?? addCopy.error;
+  const errorMessage =
+    error && !(error instanceof ApiError && error.code === "barcode_exists")
+      ? t("edition.saveFailed")
+      : null;
+
+  if (workspace && workspace.role === "viewer") return null;
+  return (
+    <Stack gap="lg" maw={760}>
+      <Anchor
+        size="sm"
+        renderRoot={(props) => (
+          <Link to="/workspaces/$workspaceId" params={{ workspaceId }} {...props} />
+        )}
+      >
+        <Group gap={4}>
+          <IconArrowLeft size={14} />
+          {t("edition.back")}
+        </Group>
+      </Anchor>
+      <Title order={2}>{t("edition.addTitle")}</Title>
+
+      <form onSubmit={submit} key={round}>
+        <Stack gap="lg">
+          <Card withBorder padding="lg">
+            <Group align="flex-start" gap="lg" wrap="wrap">
+              <CoverPicker file={cover} onChange={setCover} type={edition.type} />
+              <div style={{ flex: "1 1 320px", minWidth: 0 }}>
+                <EditionFields draft={edition} onChange={setEdition} errors={errors} autoFocus />
+              </div>
+            </Group>
+          </Card>
+
+          <Accordion variant="contained" defaultValue={null}>
+            <Accordion.Item value="copy">
+              <Accordion.Control>
+                <Text fw={500}>{t("edition.firstCopy")}</Text>
+                <Text size="sm" c="dimmed">
+                  {t("edition.firstCopyHint")}
+                </Text>
+              </Accordion.Control>
+              <Accordion.Panel>
+                <CopyFields
+                  draft={copy}
+                  onChange={setCopy}
+                  currency={currency}
+                  priceError={priceError}
+                />
+              </Accordion.Panel>
+            </Accordion.Item>
+          </Accordion>
+
+          {Object.keys(errors).length > 0 && (
+            <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+              {t("edition.invalid")}
+            </Alert>
+          )}
+          {priceError && (
+            <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+              {t("copy.invalidPrice")}
+            </Alert>
+          )}
+          {errorMessage && (
+            <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+              {errorMessage}
+            </Alert>
+          )}
+          {existing && (
+            <Alert color="yellow" icon={<IconAlertTriangle size={16} />}>
+              <Stack gap="sm">
+                <Text size="sm">{t("edition.exists", { title: existing.title })}</Text>
+                <Group>
+                  <Button size="xs" loading={addCopy.isPending} onClick={addCopyInstead}>
+                    {t("edition.addCopyInstead")}
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="default"
+                    renderRoot={(props) => (
+                      <Link
+                        to="/workspaces/$workspaceId/media/$editionId"
+                        params={{ workspaceId, editionId: existing.editionId }}
+                        {...props}
+                      />
+                    )}
+                  >
+                    {t("edition.openExisting")}
+                  </Button>
+                </Group>
+              </Stack>
+            </Alert>
+          )}
+
+          <Group justify="space-between">
+            <Checkbox
+              label={t("edition.addAnother")}
+              checked={another}
+              onChange={(e) => setAnother(e.currentTarget.checked)}
+            />
+            <Group>
+              <Button
+                variant="default"
+                renderRoot={(props) => (
+                  <Link to="/workspaces/$workspaceId" params={{ workspaceId }} {...props} />
+                )}
+              >
+                {t("edition.cancel")}
+              </Button>
+              <Button type="submit" loading={createEdition.isPending}>
+                {t("edition.save")}
+              </Button>
+            </Group>
+          </Group>
+        </Stack>
+      </form>
+    </Stack>
+  );
+}

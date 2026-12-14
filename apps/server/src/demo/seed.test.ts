@@ -25,6 +25,7 @@ describe("seedDemo", () => {
     const dataset = demoDataset({ today: TODAY });
     expect(await seedDemo({ db: database.db, client, dataset, today: TODAY })).toEqual({
       workspaces: 2,
+      editions: dataset.main.media.length + dataset.second.media.length,
     });
 
     const owner = client();
@@ -43,5 +44,12 @@ describe("seedDemo", () => {
       await owner.get(`/workspaces/${main.id}/invitations`)
     ).json()) as unknown[];
     expect(invitations).toHaveLength(1);
+
+    const media = (await (await owner.get(`/workspaces/${main.id}/media`)).json()) as {
+      total: number;
+      items: { cover: string | null }[];
+    };
+    expect(media.total).toBe(dataset.main.media.length);
+    expect(media.items.some((item) => item.cover !== null)).toBe(true);
   });
 });

@@ -1,0 +1,79 @@
+# Catalogue
+
+What a collection owns: its media. Decided in the refinement of HAM-1; the model is
+[ADR 0103](../adr/0103-editions-and-copies.md), covers are [ADR 0104](../adr/0104-covers-in-postgresql.md),
+the terms are in [`GLOSSARY.md`](../../GLOSSARY.md).
+
+## Model
+
+- An **edition** (`editions`) is what has a barcode and metadata: one edition of a book, one
+  release of a film or a record. It belongs to a collection (the workspace).
+- A **copy** (`copies`) is a physical piece of an edition. An edition in the media list has at least
+  one copy; an edition without copies will be a wish (HAM-6). Deleting the last copy deletes the
+  edition.
+- A **cover** (`edition_covers`) is optional, one per edition.
+- **Collection settings** (`collection_settings`) hold what only Hampster needs per collection:
+  the currency of purchase prices (default EUR).
+
+### Media types
+
+Fixed in code (`MEDIA_TYPES` in `packages/core/src/catalog.ts`), physical media only. Each type
+has its formats and its type-specific fields (`details`, validated by `DETAILS_SCHEMAS`):
+
+| Type              | Formats                                | Type-specific fields                                |
+| ----------------- | -------------------------------------- | --------------------------------------------------- |
+| Buch / Book       | hardcover, paperback, softcover, other | pages                                               |
+| Film              | DVD, Blu-ray, 4K UHD, other            | edition name, running time, age rating (FSK), discs |
+| Musik / Music     | LP, single/EP, CD, cassette, other     | catalogue number, country, discs, special features  |
+| Sonstiges / Other | —                                      | —                                                   |
+
+Every edition has: title (required), subtitle, creators (ordered name + role), year, format,
+publisher (label for music), language (ISO 639), barcode, note and an optional sort title.
+
+A copy has, all optional: condition (one general scale: new, like new, very good, good,
+acceptable, poor; packaging and content are not graded separately), purchase date, purchase price
+with its currency ([ADR 0102](../adr/0102-money-as-integer-minor-units.md)) and a note. A price
+keeps the currency it was entered in when the collection's currency changes later.
+
+## Rules
+
+- **Barcodes** are stored as EAN-13 (`normalizeBarcode`): EAN-13 and ISBN-13 as they are, ISBN-10
+  converted to 978…, UPC-A with a leading 0; hyphens and spaces don't matter, a wrong check digit is
+  refused. A barcode is unique per collection: adding an edition with a barcode that is already
+  there answers `409 barcode_exists` with the existing edition, and the UI offers to add another
+  copy to it instead.
+- **Sorting by title** ignores a leading German or English article ("Der Hobbit" under H,
+  "The Wall" under W) and diacritics. A sort title replaces this when set ("Die Hard" under D).
+  Sorting by creator uses the first creator's name, also without a leading article.
+- **Search** looks at title, subtitle, creators, publisher, catalogue number, edition name and
+  barcode, folded into `editions.search_text`. Every word of the query must occur, literally or as
+  a similar word (a typo; PostgreSQL's `pg_trgm`, word similarity ≥ 0.5). A query that is a valid
+  barcode in any notation also finds the edition with that barcode.
+- **Roles**: viewers read, editors add, change and delete, owners change the collection settings.
+
+## API
+
+All under `/api/workspaces/:workspaceId`:
+
+| Method and path                              | What                                                                       |
+| -------------------------------------------- | -------------------------------------------------------------------------- |
+| `GET /media?q=&type=&format=&sort=&page=`    | the media list, 48 per page; `sort` is `added`, `title`, `creator`, `year` |
+| `POST /editions`                             | `{ edition, copy }`: a new edition with its first copy                     |
+| `GET`, `PUT`, `DELETE /editions/:id`         | one edition with its copies; `PUT` replaces it; `DELETE` takes all copies  |
+| `POST /editions/:id/copies`                  | another copy                                                               |
+| `PUT`, `DELETE /editions/:id/copies/:copyId` | change or delete a copy (`{ editionDeleted }` after the last one)          |
+| `PUT`, `DELETE`, `GET /editions/:id/cover`   | upload (`{ data: base64 }`), remove, fetch (`?size=thumb`, `?v=hash`)      |
+| `GET`, `PUT /collection-settings`            | `{ currency }`                                                             |
+
+Covers are uploaded as base64 in JSON because the API only takes JSON bodies
+([ADR 0026](../adr/0026-csrf-protection-by-origin.md)); up to 10 MB of JPEG, PNG, WebP or AVIF.
+
+## Screens
+
+- **Medien** (the collection's start page): table (default) or cover grid, remembered per
+  browser; search, type and format filters, sort, paging. The state is in the URL. On phones the
+  table is a compact list.
+- **Medium hinzufügen**: type, the fields of that type, cover, the first copy's details
+  (collapsed). "Danach noch eins" keeps the type and starts over for the next item.
+- **An edition**: cover, data and its copies; editors edit both in place.
+- **Settings** of the collection: the currency, for owners.

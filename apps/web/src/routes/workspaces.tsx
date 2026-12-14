@@ -19,6 +19,7 @@ import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { meQuery } from "../session.ts";
+import { CollectionSettingsCard } from "./catalog/collection-settings.tsx";
 import { WorkspaceNav } from "./workspace-nav.tsx";
 
 export function useWorkspaceId() {
@@ -237,6 +238,7 @@ export function WorkspaceSettingsPage() {
           </Stack>
         </Card>
       )}
+      {workspace.role === "owner" && <CollectionSettingsCard workspaceId={workspaceId} />}
     </Stack>
   );
 }

@@ -241,7 +241,7 @@ async function prepareDatabase(config: DemoConfig, appUrl: string): Promise<stri
       log: say,
     });
     say(
-      `seeded ${summary.workspaces} workspaces in ${Math.round((Date.now() - started) / 1000)} s`,
+      `seeded ${summary.workspaces} workspaces with ${summary.editions} editions in ${Math.round((Date.now() - started) / 1000)} s`,
     );
     return url;
   } finally {

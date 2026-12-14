@@ -1,0 +1,553 @@
+/** One edition: its data and cover on top, its copies below; editing in place. */
+import { DEFAULT_CREATOR_ROLE, formatMoney, type MediaType } from "@hampster/core";
+import {
+  ActionIcon,
+  Alert,
+  Anchor,
+  Badge,
+  Box,
+  Button,
+  Card,
+  Center,
+  Group,
+  Loader,
+  Stack,
+  Table,
+  Text,
+  Title,
+  Tooltip,
+} from "@mantine/core";
+import {
+  IconAlertTriangle,
+  IconArrowLeft,
+  IconPencil,
+  IconPlus,
+  IconTrash,
+} from "@tabler/icons-react";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import { type FormEvent, type ReactNode, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useFormat } from "../../i18n/format.ts";
+import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
+import {
+  ApiError,
+  type CopyDetail,
+  type EditionDetail,
+  editionQuery,
+  settingsQuery,
+  useCatalogMutations,
+} from "./catalog-api.ts";
+import { CoverEditor } from "./cover-editor.tsx";
+import {
+  type CopyDraft,
+  CopyFields,
+  copyFromDraft,
+  detailFields,
+  draftFromCopy,
+  draftFromEdition,
+  type EditionDraft,
+  type EditionErrors,
+  EditionFields,
+  editionFromDraft,
+  emptyCopy,
+  useLanguageName,
+  validateEdition,
+} from "./edition-form.tsx";
+
+export function EditionPage() {
+  const { t } = useTranslation();
+  const workspaceId = useWorkspaceId();
+  const workspace = useCurrentWorkspace();
+  const { editionId } = useParams({ strict: false }) as { editionId: string };
+  const edition = useQuery(editionQuery(workspaceId, editionId));
+  const canEdit = workspace?.role === "owner" || workspace?.role === "editor";
+
+  const back = (
+    <Anchor
+      size="sm"
+      renderRoot={(props) => (
+        <Link to="/workspaces/$workspaceId" params={{ workspaceId }} {...props} />
+      )}
+    >
+      <Group gap={4}>
+        <IconArrowLeft size={14} />
+        {t("edition.back")}
+      </Group>
+    </Anchor>
+  );
+
+  if (edition.isPending)
+    return (
+      <Center py="xl">
+        <Loader />
+      </Center>
+    );
+  if (edition.isError) return <Alert color="red">{t("edition.saveFailed")}</Alert>;
+  if (!edition.data)
+    return (
+      <Stack gap="md">
+        {back}
+        <Text>{t("edition.notFound")}</Text>
+      </Stack>
+    );
+
+  return (
+    <Stack gap="xl">
+      {back}
+      <EditionSection workspaceId={workspaceId} edition={edition.data} canEdit={canEdit} />
+      <CopiesSection workspaceId={workspaceId} edition={edition.data} canEdit={canEdit} />
+    </Stack>
+  );
+}
+
+// --- The edition -----------------------------------------------------------------------------------
+
+function EditionSection({
+  workspaceId,
+  edition,
+  canEdit,
+}: {
+  workspaceId: string;
+  edition: EditionDetail;
+  canEdit: boolean;
+}) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { updateEdition, deleteEdition } = useCatalogMutations(workspaceId);
+  const [draft, setDraft] = useState<EditionDraft | null>(null);
+  const [errors, setErrors] = useState<EditionErrors>({});
+  const [conflict, setConflict] = useState<{ editionId: string; title: string } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!draft) return;
+    const found = validateEdition(draft, t);
+    setErrors(found);
+    setConflict(null);
+    if (Object.keys(found).length > 0) return;
+    try {
+      await updateEdition.mutateAsync({ editionId: edition.id, edition: editionFromDraft(draft) });
+      setDraft(null);
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "barcode_exists")
+        setConflict({ editionId: String(error.body.editionId), title: String(error.body.title) });
+    }
+  };
+
+  const remove = async () => {
+    await deleteEdition.mutateAsync(edition.id);
+    await navigate({ to: "/workspaces/$workspaceId", params: { workspaceId } });
+  };
+
+  return (
+    <Group align="flex-start" gap="xl" wrap="wrap">
+      <CoverEditor
+        workspaceId={workspaceId}
+        editionId={edition.id}
+        hash={edition.cover}
+        type={edition.type}
+        canEdit={canEdit}
+      />
+      <Box style={{ flex: "1 1 360px", minWidth: 0 }}>
+        {draft ? (
+          <form onSubmit={save}>
+            <Stack gap="md">
+              <EditionFields draft={draft} onChange={setDraft} errors={errors} />
+              {conflict && (
+                <Alert color="yellow" icon={<IconAlertTriangle size={16} />}>
+                  <Group gap="sm">
+                    <Text size="sm">{t("edition.exists", { title: conflict.title })}</Text>
+                    <Anchor
+                      size="sm"
+                      renderRoot={(props) => (
+                        <Link
+                          to="/workspaces/$workspaceId/media/$editionId"
+                          params={{ workspaceId, editionId: conflict.editionId }}
+                          {...props}
+                        />
+                      )}
+                    >
+                      {t("edition.openExisting")}
+                    </Anchor>
+                  </Group>
+                </Alert>
+              )}
+              {updateEdition.isError && !conflict && (
+                <Alert color="red">{t("edition.saveFailed")}</Alert>
+              )}
+              <Group>
+                <Button type="submit" loading={updateEdition.isPending}>
+                  {t("edition.save")}
+                </Button>
+                <Button variant="default" onClick={() => setDraft(null)}>
+                  {t("edition.cancel")}
+                </Button>
+              </Group>
+            </Stack>
+          </form>
+        ) : (
+          <Stack gap="md">
+            <EditionView edition={edition} />
+            {canEdit && (
+              <Stack gap="sm">
+                <Group>
+                  <Button
+                    variant="default"
+                    leftSection={<IconPencil size={16} />}
+                    onClick={() => {
+                      setErrors({});
+                      setDraft(draftFromEdition(edition));
+                    }}
+                  >
+                    {t("edition.edit")}
+                  </Button>
+                  {!confirmDelete && (
+                    <Button
+                      variant="subtle"
+                      color="red"
+                      leftSection={<IconTrash size={16} />}
+                      onClick={() => setConfirmDelete(true)}
+                    >
+                      {t("edition.delete")}
+                    </Button>
+                  )}
+                </Group>
+                {confirmDelete && (
+                  <ConfirmDelete
+                    message={t("edition.deleteConfirm", { title: edition.title })}
+                    confirm={t("edition.deleteReally")}
+                    pending={deleteEdition.isPending}
+                    onConfirm={remove}
+                    onCancel={() => setConfirmDelete(false)}
+                  />
+                )}
+              </Stack>
+            )}
+          </Stack>
+        )}
+      </Box>
+    </Group>
+  );
+}
+
+function EditionView({ edition }: { edition: EditionDetail }) {
+  const { t } = useTranslation();
+  const languageName = useLanguageName();
+  const type = edition.type as MediaType;
+  const details = (edition.details ?? {}) as Record<string, unknown>;
+
+  const rows: [string, ReactNode][] = [];
+  const add = (label: string, value: ReactNode) => {
+    if (value !== null && value !== undefined && value !== "") rows.push([label, value]);
+  };
+  add(t("edition.year"), edition.year);
+  add(type === "music" ? t("edition.label") : t("edition.publisher"), edition.publisher);
+  add(t("edition.language"), edition.language && languageName(edition.language));
+  for (const field of detailFields(type)) {
+    const value = details[field.key];
+    if (value === null || value === undefined || value === "") continue;
+    add(
+      t(`edition.${field.label as "pages"}`),
+      field.kind === "ageRating"
+        ? t("edition.ageRatingValue", { rating: String(value) })
+        : String(value),
+    );
+  }
+  add(t("edition.barcode"), edition.barcode);
+
+  return (
+    <Stack gap="sm">
+      <Box>
+        <Title order={2}>{edition.title}</Title>
+        {edition.subtitle && (
+          <Text size="lg" c="dimmed">
+            {edition.subtitle}
+          </Text>
+        )}
+      </Box>
+      {edition.creators.length > 0 && (
+        <Text>
+          {edition.creators
+            .map((creator) =>
+              creator.role === DEFAULT_CREATOR_ROLE[type]
+                ? creator.name
+                : `${creator.name} (${t(`creatorRoles.${creator.role as "other"}`)})`,
+            )
+            .join(", ")}
+        </Text>
+      )}
+      <Group gap="xs">
+        <Badge variant="light">{t(`mediaTypes.${type}`)}</Badge>
+        {edition.format && (
+          <Badge variant="light" color="gray">
+            {t(`formats.${edition.format as "other"}`)}
+          </Badge>
+        )}
+      </Group>
+      {rows.length > 0 && (
+        <Table variant="vertical" layout="fixed" withTableBorder={false} maw={520}>
+          <Table.Tbody>
+            {rows.map(([label, value]) => (
+              <Table.Tr key={label}>
+                <Table.Th w={180} bg="transparent" fw={400} c="dimmed">
+                  {label}
+                </Table.Th>
+                <Table.Td>{value}</Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      )}
+      {edition.note && <Text style={{ whiteSpace: "pre-wrap" }}>{edition.note}</Text>}
+    </Stack>
+  );
+}
+
+function ConfirmDelete({
+  message,
+  confirm,
+  pending,
+  onConfirm,
+  onCancel,
+}: {
+  message: string;
+  confirm: string;
+  pending: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+      <Stack gap="sm">
+        <Text size="sm">{message}</Text>
+        <Group>
+          <Button color="red" size="xs" loading={pending} onClick={onConfirm}>
+            {confirm}
+          </Button>
+          <Button variant="default" size="xs" onClick={onCancel}>
+            {t("edition.cancel")}
+          </Button>
+        </Group>
+      </Stack>
+    </Alert>
+  );
+}
+
+// --- Copies ------------------------------------------------------------------------------------------
+
+function CopiesSection({
+  workspaceId,
+  edition,
+  canEdit,
+}: {
+  workspaceId: string;
+  edition: EditionDetail;
+  canEdit: boolean;
+}) {
+  const { t } = useTranslation();
+  const [adding, setAdding] = useState(false);
+  return (
+    <Stack gap="md">
+      <Group justify="space-between">
+        <Title order={3}>{t("copy.title", { count: edition.copies.length })}</Title>
+        {canEdit && !adding && (
+          <Button
+            variant="default"
+            size="xs"
+            leftSection={<IconPlus size={14} />}
+            onClick={() => setAdding(true)}
+          >
+            {t("copy.add")}
+          </Button>
+        )}
+      </Group>
+      {edition.copies.map((copy, index) => (
+        <CopyCard
+          key={copy.id}
+          workspaceId={workspaceId}
+          edition={edition}
+          copy={copy}
+          number={index + 1}
+          canEdit={canEdit}
+        />
+      ))}
+      {adding && (
+        <Card withBorder padding="md">
+          <CopyForm
+            workspaceId={workspaceId}
+            editionId={edition.id}
+            initial={emptyCopy()}
+            onDone={() => setAdding(false)}
+          />
+        </Card>
+      )}
+    </Stack>
+  );
+}
+
+function CopyCard({
+  workspaceId,
+  edition,
+  copy,
+  number,
+  canEdit,
+}: {
+  workspaceId: string;
+  edition: EditionDetail;
+  copy: CopyDetail;
+  number: number;
+  canEdit: boolean;
+}) {
+  const { t } = useTranslation();
+  const format = useFormat();
+  const navigate = useNavigate();
+  const { deleteCopy } = useCatalogMutations(workspaceId);
+  const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const last = edition.copies.length === 1;
+
+  const remove = async () => {
+    const result = await deleteCopy.mutateAsync({ editionId: edition.id, copyId: copy.id });
+    // The last copy took the edition with it.
+    if (result.editionDeleted)
+      await navigate({ to: "/workspaces/$workspaceId", params: { workspaceId } });
+  };
+
+  if (editing)
+    return (
+      <Card withBorder padding="md">
+        <CopyForm
+          workspaceId={workspaceId}
+          editionId={edition.id}
+          copyId={copy.id}
+          initial={draftFromCopy(copy, format.locale)}
+          onDone={() => setEditing(false)}
+        />
+      </Card>
+    );
+
+  const facts = [
+    copy.acquiredOn && `${t("copy.acquiredOn")} ${format.calendarDate(copy.acquiredOn)}`,
+    copy.purchasePrice !== null &&
+      copy.purchaseCurrency &&
+      formatMoney(copy.purchasePrice, copy.purchaseCurrency, format.locale),
+  ].filter(Boolean);
+
+  return (
+    <Card withBorder padding="md">
+      <Stack gap="xs">
+        <Group justify="space-between" wrap="nowrap" align="flex-start">
+          <Group gap="sm">
+            <Text fw={500}>{t("copy.number", { n: number })}</Text>
+            {copy.condition ? (
+              <Badge variant="light" color="gray">
+                {t(`conditions.${copy.condition as "good"}`)}
+              </Badge>
+            ) : (
+              <Text size="sm" c="dimmed">
+                {t("copy.noCondition")}
+              </Text>
+            )}
+          </Group>
+          {canEdit && (
+            <Group gap={4} wrap="nowrap">
+              <Tooltip label={t("copy.edit")}>
+                <ActionIcon
+                  variant="subtle"
+                  color="gray"
+                  aria-label={t("copy.edit")}
+                  onClick={() => setEditing(true)}
+                >
+                  <IconPencil size={16} />
+                </ActionIcon>
+              </Tooltip>
+              <Tooltip label={t("copy.delete")}>
+                <ActionIcon
+                  variant="subtle"
+                  color="red"
+                  aria-label={t("copy.delete")}
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  <IconTrash size={16} />
+                </ActionIcon>
+              </Tooltip>
+            </Group>
+          )}
+        </Group>
+        {facts.length > 0 && <Text size="sm">{facts.join(" · ")}</Text>}
+        {copy.note && (
+          <Text size="sm" style={{ whiteSpace: "pre-wrap" }}>
+            {copy.note}
+          </Text>
+        )}
+        <Text size="xs" c="dimmed">
+          {t("copy.addedOn", { date: format.date(copy.createdAt) })}
+        </Text>
+        {confirmDelete && (
+          <ConfirmDelete
+            message={
+              last ? t("copy.deleteLastConfirm", { title: edition.title }) : t("copy.deleteConfirm")
+            }
+            confirm={t("copy.deleteReally")}
+            pending={deleteCopy.isPending}
+            onConfirm={remove}
+            onCancel={() => setConfirmDelete(false)}
+          />
+        )}
+      </Stack>
+    </Card>
+  );
+}
+
+function CopyForm({
+  workspaceId,
+  editionId,
+  copyId,
+  initial,
+  onDone,
+}: {
+  workspaceId: string;
+  editionId: string;
+  copyId?: string;
+  initial: CopyDraft;
+  onDone: () => void;
+}) {
+  const { t } = useTranslation();
+  const { locale } = useFormat();
+  const settings = useQuery(settingsQuery(workspaceId));
+  const currency = settings.data?.currency ?? "EUR";
+  const { addCopy, updateCopy } = useCatalogMutations(workspaceId);
+  const [draft, setDraft] = useState(initial);
+  const [priceError, setPriceError] = useState(false);
+  const mutation = copyId ? updateCopy : addCopy;
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    const parsed = copyFromDraft(draft, currency, locale);
+    setPriceError("errors" in parsed);
+    if ("errors" in parsed) return;
+    if (copyId) await updateCopy.mutateAsync({ editionId, copyId, copy: parsed.copy });
+    else await addCopy.mutateAsync({ editionId, copy: parsed.copy });
+    onDone();
+  };
+
+  return (
+    <form onSubmit={save}>
+      <Stack gap="md">
+        <CopyFields draft={draft} onChange={setDraft} currency={currency} priceError={priceError} />
+        {mutation.isError && <Alert color="red">{t("edition.saveFailed")}</Alert>}
+        <Group>
+          <Button type="submit" size="xs" loading={mutation.isPending}>
+            {t("edition.save")}
+          </Button>
+          <Button variant="default" size="xs" onClick={onDone}>
+            {t("edition.cancel")}
+          </Button>
+        </Group>
+      </Stack>
+    </form>
+  );
+}

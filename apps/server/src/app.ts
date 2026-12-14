@@ -8,6 +8,7 @@ import { type Auth, withInvitation } from "./auth/auth.ts";
 import { acceptInvitation, findOpenInvitation } from "./auth/invitations.ts";
 import { authMiddleware, type SessionEnv } from "./auth/middleware.ts";
 import { sessionRoutes, userAdminRoutes } from "./auth/routes.ts";
+import { catalogRoutes } from "./catalog/routes.ts";
 import type { Database } from "./db/client.ts";
 import { users, workspaceMembers, workspaces } from "./db/schema.ts";
 import { clientIpMiddleware, type TrustedProxies, trustedProxies } from "./lib/client-ip.ts";
@@ -183,8 +184,9 @@ export function createApi({
       .route("/account/sessions", sessionRoutes({ db, requireSession }))
       .route("/admin", admin)
       .route("/workspaces", workspaceRoutes({ db, appUrl, mw }))
-    // Domain routes: one `.route("/workspaces", …Routes({ db, mw }))` per area, see
-    // workspaces/routes.ts for the access checks.
+      // Domain routes: one `.route("/workspaces", …Routes({ db, mw }))` per area, see
+      // workspaces/routes.ts for the access checks.
+      .route("/workspaces", catalogRoutes({ db, mw }))
   );
 }
 
