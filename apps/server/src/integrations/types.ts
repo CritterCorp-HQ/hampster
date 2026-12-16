@@ -31,9 +31,8 @@ export interface BookSource {
   lookup(isbn: string, context: SourceContext): Promise<SourceResult | null>;
 }
 
-/** Sent to every source; Open Library asks for contact information. */
-export const USER_AGENT =
-  "Hampster/0.1 (+https://github.com/Frdnspnzr/hampster; pascal@greilach.dev)";
+/** Sent to every source; Open Library asks for contact information (the project's page). */
+export const USER_AGENT = "Hampster/0.1 (+https://github.com/CritterCorp-HQ/hampster)";
 
 const STATUS_TEXT: Record<number, string> = {
   400: "Bad Request",
