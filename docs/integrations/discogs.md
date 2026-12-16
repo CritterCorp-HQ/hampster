@@ -21,8 +21,8 @@ Optional second source for records ([ADR 0107](../adr/0107-routing-by-code-and-t
   response.
 - **Cover:** from `i.discogs.com` only.
 - **Release ID:** the Discogs release ID is kept in the snapshot, also when MusicBrainz only links
-  it and no token is set (HAM-7 uses it).
-- **Out of scope:** importing a Discogs collection (HAM-12), marketplace prices (HAM-7).
+  it and no token is set (price links, HAM-23, use it).
+- **Out of scope:** importing a Discogs collection (HAM-12), marketplace prices (HAM-7, deferred).
 - **Tests:** `capture/routes.test.ts` against hand-written responses in
   `integrations/fixtures/discogs/`.
 - **Search without barcode:** `GET /database/search?type=release&catno=…&artist=…&release_title=…`

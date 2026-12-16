@@ -108,7 +108,7 @@ HAM-2, for books by ISBN; the decisions are in
 R4, HAM-6; the model is [ADR 0110](../adr/0110-wishes-as-editions-with-a-wish-row.md).
 
 - A **wish** is an edition with a `wishes` row: priority (high, normal, low), a note and who wants
-  it (a member of the collection, optional). No maximum price until the prices (HAM-7).
+  it (a member of the collection, optional). No maximum price yet (HAM-22).
 - An edition is owned or wished, never both. Adding the first copy (the "Gekauft" button on the
   wishlist and on the wish, a scan's "Noch ein Exemplar") deletes the wish and keeps the edition;
   the copy with its date and price is the history.
