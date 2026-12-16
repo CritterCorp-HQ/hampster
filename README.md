@@ -12,10 +12,10 @@ The name: _hamstern_ is German for hoarding, which is what a media collection is
 a real single. The mascot: a hamster in a room full of shelves, cheeks stuffed with a record,
 hauling a stack of books, Blu-rays and board games.
 
-Built on the platform of [Budget Budget](https://github.com/Frdnspnzr/budget-budget) (accounts with
+Built on the platform of [Budget Budget](https://github.com/CritterCorp-HQ/budget-budget) (accounts with
 two-factor authentication, shared collections with roles and invitations, one Docker deployment
 that updates itself, signed images, German and English UI), taken from the
-[app template](https://github.com/Frdnspnzr/app-template): [docs/template.md](docs/template.md).
+[app template](https://github.com/CritterCorp-HQ/app-template): [docs/template.md](docs/template.md).
 Requirements: [docs/vision.md](docs/vision.md).
 
 **Status:** planned work and bugs live as work items in Leeroy (the app's area, see `CLAUDE.md`);
@@ -23,7 +23,7 @@ how we work: [development.md](docs/development.md#workflow).
 
 ## Quick start (Docker)
 
-Images are published to `ghcr.io/frdnspnzr/hampster`: `latest` (stable releases), `beta`,
+Images are published to `ghcr.io/crittercorp-hq/hampster`: `latest` (stable releases), `beta`,
 `edge` (every commit on `main`). Pick the channel on the System page. Every image is signed by CI
 (Sigstore), and the updater only installs signed ones.
 

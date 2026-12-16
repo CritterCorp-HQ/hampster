@@ -57,7 +57,7 @@ pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different v
 
 Work items live in the owner's Leeroy, area **`HAM`** (identifiers `HAM-42`), via the `leeroy`
 MCP server. Leeroy has no comments yet: notes go into the description. Pull requests stay on
-GitHub (`Frdnspnzr/hampster`, via `gh`). See `docs/agents/issue-tracker.md`.
+GitHub (`CritterCorp-HQ/hampster`, via `gh`). See `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 
