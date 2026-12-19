@@ -195,10 +195,10 @@ export function AddMediaPage() {
   const done = async (editionId: string, title: string, coverFailed = false) => {
     if (scanId) await resolve.mutateAsync({ scanId, editionId }).catch(() => undefined);
     notifications.show({
-      color: "teal",
+      color: "success",
       message: mode === "wish" ? t("wish.saved", { title }) : t("edition.saved", { title }),
     });
-    if (coverFailed) notifications.show({ color: "red", message: t("edition.coverFailed") });
+    if (coverFailed) notifications.show({ color: "danger", message: t("edition.coverFailed") });
     if (another) {
       // The type stays, everything else starts over.
       setEdition(emptyEdition(edition.type));
@@ -431,17 +431,17 @@ export function AddMediaPage() {
           )}
 
           {Object.keys(errors).length > 0 && (
-            <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+            <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
               {t("edition.invalid")}
             </Alert>
           )}
           {priceError && (
-            <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+            <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
               {t("copy.invalidPrice")}
             </Alert>
           )}
           {errorMessage && (
-            <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+            <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
               {errorMessage}
             </Alert>
           )}
@@ -505,7 +505,7 @@ function ExistingAlert({
       ? t("wish.alreadyOwned", { title: existing.title })
       : t("edition.exists", { title: existing.title });
   return (
-    <Alert color="yellow" icon={<IconAlertTriangle size={16} />}>
+    <Alert color="warning" icon={<IconAlertTriangle size={16} />}>
       <Stack gap="sm">
         <Text size="sm">{message}</Text>
         <Group>

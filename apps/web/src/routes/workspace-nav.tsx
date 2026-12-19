@@ -12,6 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import styles from "../app.module.css";
 import { meQuery } from "../session.ts";
 import { queueQuery } from "./capture/capture-api.ts";
 
@@ -47,7 +48,7 @@ export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name:
       leftSection={icon}
       active={active}
       rightSection={right}
-      style={{ borderRadius: "var(--mantine-radius-sm)" }}
+      className={styles.nav}
     />
   );
   const icon = (Icon: typeof IconSettings) => <Icon size={18} stroke={1.5} />;
@@ -73,12 +74,17 @@ export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name:
           "/workspaces/$workspaceId/queue",
           isActive("queue"),
           queued > 0 ? (
-            <Badge size="sm" circle color="yellow" aria-label={t("queue.count", { count: queued })}>
+            <Badge
+              size="sm"
+              color="warning"
+              leftSection={<IconChecklist size={12} />}
+              aria-label={t("queue.count", { count: queued })}
+            >
               {queued}
             </Badge>
           ) : undefined,
         )}
-      <Divider my="xs" />
+      <Divider size={2} color="ink" my="xs" />
       <Box>
         <Text size="xs" fw={600} c="dimmed" tt="uppercase" px="sm" mb={2}>
           {t("workspace.manage")}

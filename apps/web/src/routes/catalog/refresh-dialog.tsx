@@ -14,7 +14,7 @@ import {
   Text,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconRefresh } from "@tabler/icons-react";
+import { IconAlertTriangle, IconRefresh } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -81,7 +81,7 @@ export function RefreshButton({
   const current = preview.data?.status === "current";
   useEffect(() => {
     if (!current) return;
-    notifications.show({ color: "teal", message: t("refresh.current") });
+    notifications.show({ color: "success", message: t("refresh.current") });
     setOpen(false);
     preview.reset();
   }, [current, t, preview.reset]);
@@ -103,7 +103,11 @@ export function RefreshButton({
             <Text size="sm">{t("refresh.checking")}</Text>
           </Group>
         )}
-        {preview.isError && !needsSearch && <Alert color="red">{t("refresh.failed")}</Alert>}
+        {preview.isError && !needsSearch && (
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
+            {t("refresh.failed")}
+          </Alert>
+        )}
         {needsSearch && (
           <Stack gap="sm">
             <Text size="sm">{t("releaseSearch.refreshHint")}</Text>
@@ -115,7 +119,11 @@ export function RefreshButton({
             />
           </Stack>
         )}
-        {preview.data?.status === "no_data" && <Alert color="yellow">{t("refresh.noData")}</Alert>}
+        {preview.data?.status === "no_data" && (
+          <Alert color="warning" icon={<IconAlertTriangle size={16} />}>
+            {t("refresh.noData")}
+          </Alert>
+        )}
         {ambiguous && (
           <Stack gap="sm">
             <Text size="sm">{t("refresh.ambiguous")}</Text>
@@ -183,7 +191,10 @@ function Differences({
       return next;
     });
 
+  const [submitted, setSubmitted] = useState(false);
   const apply = async () => {
+    setSubmitted(true);
+    if (nothing) return;
     const fields = Object.fromEntries(
       preview.differences.filter((d) => selected.has(d.field)).map((d) => [d.field, d.source]),
     );
@@ -197,7 +208,7 @@ function Differences({
             ? { data: preview.cover.data, sourceHash: preview.cover.hash }
             : undefined,
       });
-      notifications.show({ color: "teal", message: t("refresh.applied") });
+      notifications.show({ color: "success", message: t("refresh.applied") });
       onClose();
     } catch {
       // The alert below shows it.
@@ -230,7 +241,7 @@ function Differences({
               <Table.Td>
                 <Text size="sm">{t(FIELD_LABEL[difference.field as ValueField])}</Text>
                 {difference.corrected && (
-                  <Badge size="xs" variant="light" color="orange">
+                  <Badge size="xs" leftSection={<IconAlertTriangle size={12} />} color="warning">
                     {t("refresh.corrected")}
                   </Badge>
                 )}
@@ -255,7 +266,7 @@ function Differences({
               <Table.Td>
                 <Text size="sm">{t("refresh.cover")}</Text>
                 {preview.cover.corrected && (
-                  <Badge size="xs" variant="light" color="orange">
+                  <Badge size="xs" leftSection={<IconAlertTriangle size={12} />} color="warning">
                     {t("refresh.corrected")}
                   </Badge>
                 )}
@@ -273,12 +284,17 @@ function Differences({
           )}
         </Table.Tbody>
       </Table>
-      {applyRefresh.isError && <Alert color="red">{t("refresh.failed")}</Alert>}
+      {applyRefresh.isError && (
+        <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
+          {t("refresh.failed")}
+        </Alert>
+      )}
       <Group justify="flex-end">
         <Button variant="default" onClick={onClose}>
           {t("edition.cancel")}
         </Button>
-        <Button disabled={nothing} loading={applyRefresh.isPending} onClick={apply}>
+        {submitted && nothing && <Text size="sm">{t("common.selectionRequired")}</Text>}
+        <Button loading={applyRefresh.isPending} onClick={apply}>
           {t("refresh.apply")}
         </Button>
       </Group>

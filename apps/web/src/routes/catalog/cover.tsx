@@ -39,7 +39,8 @@ export function Cover({
         flexShrink: 0,
         borderRadius: "var(--mantine-radius-sm)",
         overflow: "hidden",
-        background: "var(--mantine-color-default-hover)",
+        border: "var(--cc-rule)",
+        background: hash ? "var(--cc-paper)" : "var(--cc-hampster)",
       }}
     >
       {hash ? (
@@ -52,7 +53,7 @@ export function Cover({
           loading="lazy"
         />
       ) : (
-        <Center h="100%" c="dimmed">
+        <Center h="100%">
           <Icon size={size === "thumb" ? 18 : 48} stroke={1.25} />
         </Center>
       )}

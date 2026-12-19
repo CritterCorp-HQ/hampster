@@ -19,6 +19,7 @@ import {
 } from "@mantine/core";
 import {
   IconAlertTriangle,
+  IconCheck,
   IconChevronDown,
   IconChevronRight,
   IconVolume,
@@ -40,10 +41,10 @@ type Flash = "pending" | "added" | "queue" | "error" | null;
 /** The frame around the camera picture: green = added, yellow = queue, red = invalid or error. */
 const FRAME_COLORS: Record<NonNullable<Flash> | "idle", string> = {
   idle: "var(--mantine-color-default-border)",
-  pending: "var(--mantine-color-blue-5)",
-  added: "var(--mantine-color-green-6)",
-  queue: "var(--mantine-color-yellow-5)",
-  error: "var(--mantine-color-red-6)",
+  pending: "var(--cc-info)",
+  added: "var(--cc-success)",
+  queue: "var(--cc-warning)",
+  error: "var(--cc-danger)",
 };
 const FLASH_MS = 1500;
 const OPEN = ["waiting", "processing"];
@@ -139,7 +140,7 @@ export function CapturePage() {
     <Stack gap="lg">
       <Title order={2}>{t("capture.title")}</Title>
       {scans.data?.allSourcesDisabled && (
-        <Alert color="yellow" icon={<IconAlertTriangle size={16} />}>
+        <Alert color="warning" icon={<IconAlertTriangle size={16} />}>
           <Group gap="xs">
             <Text size="sm">{t("capture.allSourcesDisabled")}</Text>
             {workspace?.role === "owner" && (
@@ -164,14 +165,13 @@ export function CapturePage() {
           <Stack gap="md">
             <Camera onCode={onCameraCode} frameColor={FRAME_COLORS[flash ?? "idle"]} />
             <Group justify="space-between" wrap="nowrap" align="flex-start">
-              <Text size="xs" c={cameraInvalid ? "red" : "dimmed"}>
+              <Text size="xs" c={cameraInvalid ? "ink" : "dimmed"}>
                 {cameraInvalid
                   ? t("capture.camera.invalid", { code: cameraInvalid })
                   : t("capture.camera.hint")}
               </Text>
               <ActionIcon
                 variant="subtle"
-                color="gray"
                 onClick={beep.toggle}
                 aria-label={t(beep.muted ? "capture.sound.on" : "capture.sound.off")}
                 aria-pressed={beep.muted}
@@ -211,7 +211,7 @@ export function CapturePage() {
                     {t("capture.defaults")}
                   </Text>
                   {(condition || acquiredOn || type !== "auto") && (
-                    <Badge size="xs" variant="light">
+                    <Badge size="xs" color="success" leftSection={<IconCheck size={12} />}>
                       {t("capture.defaultsSet")}
                     </Badge>
                   )}
@@ -278,7 +278,7 @@ export function CapturePage() {
               />
             ))}
             {undo.isError && (
-              <Text size="sm" c="red">
+              <Text size="sm" fw={500}>
                 {t("capture.undoFailed")}
               </Text>
             )}
@@ -302,7 +302,7 @@ function ScanRow({
 }) {
   const { t } = useTranslation();
   return (
-    <Group wrap="nowrap" gap="sm" align="center">
+    <Group gap="xs" align="center">
       <Cover
         workspaceId={workspaceId}
         editionId={item.editionId ?? ""}
@@ -311,7 +311,7 @@ function ScanRow({
         size="thumb"
         width={36}
       />
-      <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
+      <Stack gap={0} style={{ flex: "1 1 175px", minWidth: 0 }}>
         <Text size="sm" fw={500} truncate>
           {item.title ?? item.code}
         </Text>
@@ -319,22 +319,26 @@ function ScanRow({
           {item.code}
         </Text>
       </Stack>
-      <ScanStatusBadge status={item.status} />
-      {item.status === "added" && (
-        <Button size="compact-xs" variant="default" loading={undoing} onClick={onUndo}>
-          {t("capture.undo")}
-        </Button>
-      )}
-      {(item.status === "no_data" || item.status === "exists" || item.status === "unreachable") && (
-        <Anchor
-          size="xs"
-          renderRoot={(props) => (
-            <Link to="/workspaces/$workspaceId/queue" params={{ workspaceId }} {...props} />
-          )}
-        >
-          {t("capture.toQueue")}
-        </Anchor>
-      )}
+      <Group gap="xs">
+        <ScanStatusBadge status={item.status} />
+        {item.status === "added" && (
+          <Button size="compact-xs" variant="default" loading={undoing} onClick={onUndo}>
+            {t("capture.undo")}
+          </Button>
+        )}
+        {(item.status === "no_data" ||
+          item.status === "exists" ||
+          item.status === "unreachable") && (
+          <Anchor
+            size="xs"
+            renderRoot={(props) => (
+              <Link to="/workspaces/$workspaceId/queue" params={{ workspaceId }} {...props} />
+            )}
+          >
+            {t("capture.toQueue")}
+          </Anchor>
+        )}
+      </Group>
     </Group>
   );
 }

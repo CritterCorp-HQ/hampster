@@ -353,7 +353,6 @@ export function EditionFields({
             <Tooltip label={t("edition.removeCreator")}>
               <ActionIcon
                 variant="subtle"
-                color="gray"
                 size="lg"
                 aria-label={t("edition.removeCreator")}
                 onClick={() => set({ creators: draft.creators.filter((_, i) => i !== index) })}

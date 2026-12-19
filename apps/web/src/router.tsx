@@ -3,13 +3,11 @@ import {
   AppShell,
   Box,
   Burger,
-  Container,
   Drawer,
   Group,
   Image,
   Indicator,
   Menu,
-  Paper,
   Title,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
@@ -39,6 +37,9 @@ import {
 } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import styles from "./app.module.css";
+import login from "./assets/illustrations/login.png";
+import notFound from "./assets/illustrations/not-found.png";
 import { LanguageMenu, LanguageSubMenu } from "./language-menu.tsx";
 import { queryClient } from "./query-client.ts";
 import { AccountPage } from "./routes/account.tsx";
@@ -57,6 +58,7 @@ import { fetchSystem, systemQueryKey, updateAvailable } from "./routes/system-qu
 import { UsersPage } from "./routes/users.tsx";
 import { WorkspaceNav } from "./routes/workspace-nav.tsx";
 import { WorkspaceLayout, WorkspaceSettingsPage, WorkspacesPage } from "./routes/workspaces.tsx";
+import { Scene } from "./scene.tsx";
 import { meQuery, safeRedirect, setupQuery, signOut } from "./session.ts";
 
 const LAST_WORKSPACE_KEY = "app.lastWorkspace";
@@ -89,13 +91,25 @@ function rememberWorkspace(id: string) {
   }
 }
 
-const rootRoute = createRootRoute({ component: () => <Outlet /> });
+const rootRoute = createRootRoute({ notFoundComponent: MissingPage, component: () => <Outlet /> });
+
+function MissingPage() {
+  const { t } = useTranslation();
+  return (
+    <Scene art={notFound}>
+      <Title>{t("common.missing")}</Title>
+      <Anchor component={Link} to="/">
+        {t("common.appName")}
+      </Anchor>
+    </Scene>
+  );
+}
 
 function AppTitle() {
   const { t } = useTranslation();
   return (
     <Group gap="xs" wrap="nowrap">
-      <Image src="/favicon.png" alt="" w={32} h={32} />
+      <Image src="/logo.png" alt="" w={32} h={32} />
       <Title order={4}>{t("common.appName")}</Title>
     </Group>
   );
@@ -107,16 +121,16 @@ function PublicLayout() {
   const { t } = useTranslation();
   return (
     <Box mih="100vh">
-      <Group justify="space-between" p="md">
-        <Title order={4}>{t("common.appName")}</Title>
+      <Group className={styles.header} justify="space-between" p="sm">
+        <Group>
+          <Image src="/logo.png" alt="" w={42} h={42} />
+          <Title order={4}>{t("common.appName")}</Title>
+        </Group>
         <LanguageMenu />
       </Group>
-      <Container size={460} pb="xl">
-        <Image src="/logo.png" alt="" w={180} h={180} mx="auto" mb="lg" />
-        <Paper withBorder p="xl" radius="md">
-          <Outlet />
-        </Paper>
-      </Container>
+      <Scene art={login}>
+        <Outlet />
+      </Scene>
     </Box>
   );
 }
@@ -179,7 +193,7 @@ function AppLayout() {
 
   return (
     <AppShell header={{ height: 56 }} padding="md">
-      <AppShell.Header>
+      <AppShell.Header className={styles.header}>
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
           <Group gap="sm" wrap="nowrap">
             {currentWorkspace && (
@@ -207,7 +221,7 @@ function AppLayout() {
                       available ? `${user.name} – ${t("system.updates.indicator")}` : user.name
                     }
                   >
-                    <Indicator color="teal" size={8} offset={2} disabled={!available}>
+                    <Indicator color="success" size={8} offset={2} disabled={!available}>
                       <IconUser size={20} stroke={1.5} style={{ display: "block" }} />
                     </Indicator>
                   </Anchor>

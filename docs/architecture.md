@@ -53,7 +53,7 @@ apps/
       docker.ts      Docker and Compose commands, project discovery via Compose labels
       verify.ts      signature policy and the cosign verifier (also run by CI after signing)
       server.ts      internal HTTP API, bearer token derived from APP_SECRET
-  web/               React SPA (Vite, TanStack Router + Query, Mantine) — ADR 0008
+  web/               React SPA (Vite, TanStack Router + Query, Mantine + @crittercorp/brand) — ADRs 0008, 0111
 packages/
   core/              pure domain logic shared by server and web (no I/O)
 docs/                you are here

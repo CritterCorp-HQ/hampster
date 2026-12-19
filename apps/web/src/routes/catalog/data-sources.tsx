@@ -11,6 +11,7 @@ import {
   Text,
   Title,
 } from "@mantine/core";
+import { IconInfoCircle } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -67,16 +68,14 @@ export function DataSourcesCard({ workspaceId }: { workspaceId: string }) {
         {sources.data?.sources.map((source) => {
           const success = source.lastSuccessAt ? new Date(source.lastSuccessAt) : null;
           const failure = source.lastErrorAt ? new Date(source.lastErrorAt) : null;
-          // Green: the last thing that happened was a success; yellow: an error some time ago
-          // but a success since; red: the last attempt failed; grey: not used yet.
           const lastFailed = failure && (!success || failure >= success);
           const color =
-            !success && !failure ? "gray" : lastFailed ? "red" : failure ? "yellow" : "teal";
+            !success && !failure ? "info" : lastFailed ? "danger" : failure ? "warning" : "success";
           return (
             <Group key={source.id} justify="space-between" align="flex-start" wrap="nowrap">
               <Stack gap={2}>
                 <Group gap="xs">
-                  <Badge color={color} variant="dot">
+                  <Badge color={color} leftSection={<IconInfoCircle size={12} />}>
                     {t(`sources.${source.id}`)}
                   </Badge>
                 </Group>
@@ -99,7 +98,7 @@ export function DataSourcesCard({ workspaceId }: { workspaceId: string }) {
                   </Text>
                 )}
                 {failure && (
-                  <Text size="xs" c={lastFailed ? "red" : "dimmed"}>
+                  <Text size="xs" c={lastFailed ? "ink" : "dimmed"}>
                     {t("dataSources.lastError", {
                       message: source.lastError ?? "",
                       date: format.dateTime(failure),
@@ -171,6 +170,8 @@ function TokenField({
           <PasswordInput
             size="xs"
             aria-label={t("dataSources.token", { source: label })}
+            required
+            pattern=".*\S.*"
             placeholder={t("dataSources.tokenPlaceholder")}
             autoComplete="off"
             value={token}
@@ -180,7 +181,7 @@ function TokenField({
             <Button size="compact-xs" variant="default" onClick={() => setEditing(false)}>
               {t("edition.cancel")}
             </Button>
-            <Button size="compact-xs" type="submit" disabled={!token.trim()}>
+            <Button size="compact-xs" type="submit">
               {t("dataSources.tokenSave")}
             </Button>
           </Group>
@@ -194,12 +195,12 @@ function TokenField({
           {t("dataSources.tokenSet", { hint })}
         </Text>
       ) : (
-        <Badge size="xs" variant="light" color="gray">
+        <Badge size="xs" color="info" leftSection={<IconInfoCircle size={12} />}>
           {t("dataSources.notSetUp")}
         </Badge>
       )}
       {error && (
-        <Text size="xs" c="red">
+        <Text size="xs" fw={500}>
           {t(
             error === "invalid_credentials"
               ? "dataSources.tokenInvalid"
@@ -217,7 +218,7 @@ function TokenField({
           {hint ? t("dataSources.tokenChange") : t("dataSources.tokenEnter")}
         </Button>
         {hint && (
-          <Button size="compact-xs" variant="subtle" color="red" onClick={() => onSave(null)}>
+          <Button size="compact-xs" variant="subtle" onClick={() => onSave(null)}>
             {t("dataSources.tokenRemove")}
           </Button>
         )}
