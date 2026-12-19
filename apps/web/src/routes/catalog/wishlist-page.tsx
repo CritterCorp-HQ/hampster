@@ -6,7 +6,6 @@ import {
   Badge,
   Box,
   Button,
-  Card,
   Center,
   CloseButton,
   Group,
@@ -23,12 +22,14 @@ import {
 } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
-import { IconPlus, IconSearch } from "@tabler/icons-react";
+import { IconAlertTriangle, IconFlag, IconPlus, IconSearch } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import styles from "../../app.module.css";
 import { useFormat } from "../../i18n/format.ts";
+import { Scene } from "../../scene.tsx";
 import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import {
   MEDIA_SORTS,
@@ -44,7 +45,7 @@ import {
 import { Cover } from "./cover.tsx";
 import { CopyFields, copyFromDraft, emptyCopy } from "./edition-form.tsx";
 
-const PRIORITY_COLORS = { high: "red", normal: "gray", low: "blue" } as const;
+const PRIORITY_COLORS = { high: "warning", normal: "info", low: "info" } as const;
 
 const creatorNames = (item: { creators: { name: string }[] }) =>
   item.creators.map((creator) => creator.name).join(", ");
@@ -53,7 +54,7 @@ export function PriorityBadge({ priority }: { priority: string }) {
   const { t } = useTranslation();
   const known = priority as keyof typeof PRIORITY_COLORS;
   return (
-    <Badge variant="light" color={PRIORITY_COLORS[known] ?? "gray"} size="sm">
+    <Badge leftSection={<IconFlag size={12} />} color={PRIORITY_COLORS[known] ?? "info"} size="sm">
       {t(`wish.priorities.${known}`)}
     </Badge>
   );
@@ -202,14 +203,18 @@ export function WishlistPage() {
         />
       </Group>
 
-      {wishes.isError && <Alert color="red">{t("wish.loadFailed")}</Alert>}
+      {wishes.isError && (
+        <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
+          {t("wish.loadFailed")}
+        </Alert>
+      )}
       {wishes.isPending && (
         <Center py="xl">
           <Loader />
         </Center>
       )}
       {data && data.total === 0 && (
-        <Card withBorder padding="xl">
+        <Scene compact>
           <Stack gap="xs" align="center">
             <Text>{filtered ? t("wish.noResults") : t("wish.empty")}</Text>
             {filtered ? (
@@ -226,7 +231,7 @@ export function WishlistPage() {
               canEdit && <Text c="dimmed">{t("wish.emptyHint")}</Text>
             )}
           </Stack>
-        </Card>
+        </Scene>
       )}
       {data && data.items.length > 0 && (
         <Box style={{ opacity: wishes.isPlaceholderData ? 0.6 : 1 }}>
@@ -352,13 +357,13 @@ function WishTable({
       </Table>
 
       {/* Phones: a compact list. */}
-      <Stack gap={0} hiddenFrom="sm">
+      <Stack gap="sm" hiddenFrom="sm">
         {items.map((item) => (
           <UnstyledButton
+            className={styles.tile}
             key={item.id}
             onClick={() => open(item.id)}
             py="xs"
-            style={{ borderBottom: "1px solid var(--mantine-color-default-border)" }}
           >
             <Group gap="sm" wrap="nowrap" align="flex-start">
               {cover(item, 40)}
@@ -423,7 +428,10 @@ function PurchaseDialog({
     setPriceError("errors" in parsed);
     if ("errors" in parsed) return;
     await addCopy.mutateAsync({ editionId: wish.id, copy: parsed.copy });
-    notifications.show({ color: "teal", message: t("wish.purchasedDone", { title: wish.title }) });
+    notifications.show({
+      color: "success",
+      message: t("wish.purchasedDone", { title: wish.title }),
+    });
     onClose();
   };
 
@@ -440,7 +448,11 @@ function PurchaseDialog({
             {t("wish.purchasedHint")}
           </Text>
           <CopyFields draft={copy} onChange={setCopy} currency={currency} priceError={priceError} />
-          {addCopy.isError && <Alert color="red">{t("edition.saveFailed")}</Alert>}
+          {addCopy.isError && (
+            <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
+              {t("edition.saveFailed")}
+            </Alert>
+          )}
           <Group>
             <Button type="submit" loading={addCopy.isPending}>
               {t("wish.purchasedSave")}

@@ -223,10 +223,10 @@ describe("ChangePassword", () => {
     renderForm();
     await fill(user, "etwas anderes");
 
+    const button = screen.getByRole("button", { name: "Passwort ändern" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    await user.click(button);
     expect(screen.getByText("Die beiden neuen Passwörter stimmen nicht überein.")).toBeTruthy();
-    expect(
-      (screen.getByRole("button", { name: "Passwort ändern" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
     expect(calls).toEqual([]);
   });
 

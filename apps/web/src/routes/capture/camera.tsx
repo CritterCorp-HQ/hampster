@@ -150,7 +150,7 @@ export function Camera({
 
   if (status === "denied" || status === "unavailable")
     return (
-      <Alert color="gray" icon={<IconCameraOff size={16} />} title={t("capture.camera.offTitle")}>
+      <Alert color="info" icon={<IconCameraOff size={16} />} title={t("capture.camera.offTitle")}>
         <Text size="sm">
           {t(status === "denied" ? "capture.camera.denied" : "capture.camera.unavailable")}
         </Text>

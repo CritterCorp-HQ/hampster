@@ -72,7 +72,6 @@ export function CoverPicker({
       {file && (
         <Button
           variant="subtle"
-          color="red"
           size="xs"
           leftSection={<IconTrash size={14} />}
           onClick={() => onChange(null)}
@@ -80,7 +79,7 @@ export function CoverPicker({
           {t("edition.removeCover")}
         </Button>
       )}
-      <Text size="xs" c={error ? "red" : "dimmed"}>
+      <Text size="xs" c={error ? "ink" : "dimmed"}>
         {error ?? t("edition.coverHint")}
       </Text>
     </Stack>
@@ -124,7 +123,7 @@ export function CoverEditor({
   };
 
   return (
-    <Stack gap="xs" w={{ base: "100%", xs: 220 }}>
+    <Stack gap="xs" w={{ base: 180, xs: 220 }} mx={{ base: "auto", xs: 0 }}>
       <Cover
         workspaceId={workspaceId}
         editionId={editionId}
@@ -151,7 +150,6 @@ export function CoverEditor({
           {hash && (
             <Button
               variant="subtle"
-              color="red"
               size="xs"
               loading={removeCover.isPending}
               leftSection={<IconTrash size={14} />}
@@ -163,7 +161,7 @@ export function CoverEditor({
         </Group>
       )}
       {error && (
-        <Text size="xs" c="red">
+        <Text size="xs" fw={500}>
           {error}
         </Text>
       )}

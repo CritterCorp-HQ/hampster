@@ -1,0 +1,63 @@
+.header {
+  background: var(--cc-paper);
+  border-bottom: var(--cc-rule);
+}
+.scene {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  align-items: center;
+  max-width: 1100px;
+  margin: clamp(16px, 5vh, 64px) auto;
+  padding: 0 20px;
+  gap: 4%;
+}
+.scene[data-compact] {
+  max-width: 680px;
+  padding: 0;
+}
+.copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.art {
+  background: var(--cc-hampster);
+  aspect-ratio: 1;
+  border: var(--cc-rule);
+  border-radius: var(--cc-radius-card);
+  padding: 6%;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+}
+@media (width < 760px) {
+  .scene {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    max-width: 480px;
+  }
+  .art {
+    aspect-ratio: 5 / 4;
+  }
+}
+.nav.nav {
+  border-radius: var(--cc-radius-pill);
+  font-family: var(--cc-font-family-heading);
+  font-weight: 900;
+}
+.nav.nav[data-active] {
+  background: var(--cc-ink);
+  color: var(--cc-paper);
+}
+.nav[data-active] :global(.mantine-Text-root) {
+  color: inherit;
+}
+.tile.tile {
+  border: var(--cc-rule);
+  border-radius: var(--cc-radius-card);
+  padding: var(--cc-space-sm);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tile.tile:is(:hover, :focus-visible) {
+  box-shadow: var(--cc-shadow);
+}

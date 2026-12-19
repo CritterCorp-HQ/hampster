@@ -3,6 +3,10 @@ import type { Translation } from "./de.ts";
 /** Typed against the German source: a missing or extra key is a compile error. */
 export const en: Translation = {
   common: {
+    sixDigits: "Enter all six digits.",
+    selectionRequired: "Select at least one change.",
+    missing: "Page not found.",
+    queryRequired: "Enter a catalogue number or search term.",
     appName: "Hampster",
     tagline: "For everything you hoard.",
     language: "Language",

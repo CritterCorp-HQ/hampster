@@ -72,7 +72,7 @@ export function CredentialsForm({
           onChange={(e) => setPassword(e.currentTarget.value)}
         />
         {submit.isError && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {submit.error.message}
           </Alert>
         )}
@@ -177,7 +177,7 @@ export function TwoFactorStep({
           onChange={(e) => setTrustDevice(e.currentTarget.checked)}
         />
         {verify.isError && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {verify.error.message}
           </Alert>
         )}
@@ -245,6 +245,7 @@ export function LoginPage({ redirect }: { redirect: string | undefined }) {
   return (
     <Stack gap="md">
       <Title order={2}>{t("auth.loginTitle")}</Title>
+      <Text>{t("common.tagline")}</Text>
       <SignInForm
         submitLabel={t("auth.loginSubmit")}
         onSignedIn={async () => {

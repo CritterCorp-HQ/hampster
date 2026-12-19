@@ -4,6 +4,10 @@
  */
 export const de = {
   common: {
+    sixDigits: "Gib alle sechs Ziffern ein.",
+    selectionRequired: "Wähle mindestens eine Änderung aus.",
+    missing: "Diese Seite gibt es nicht.",
+    queryRequired: "Gib eine Katalognummer oder einen Suchbegriff ein.",
     appName: "Hampster",
     tagline: "Für alles, was du hamsterst.",
     language: "Sprache",

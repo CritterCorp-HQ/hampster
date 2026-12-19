@@ -4,7 +4,6 @@ import {
   ActionIcon,
   Alert,
   Anchor,
-  Badge,
   Box,
   Button,
   Card,
@@ -57,6 +56,7 @@ import {
   validateEdition,
 } from "./edition-form.tsx";
 import { RefreshButton } from "./refresh-dialog.tsx";
+import { Tag } from "./tag.tsx";
 import { draftFromWish, type WishDraft, WishFields, wishFromDraft } from "./wish-form.tsx";
 import { PriorityBadge } from "./wishlist-page.tsx";
 
@@ -93,7 +93,12 @@ export function EditionPage() {
         <Loader />
       </Center>
     );
-  if (edition.isError) return <Alert color="red">{t("edition.saveFailed")}</Alert>;
+  if (edition.isError)
+    return (
+      <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
+        {t("edition.saveFailed")}
+      </Alert>
+    );
   if (!edition.data)
     return (
       <Stack gap="md">
@@ -179,7 +184,7 @@ function EditionSection({
             <Stack gap="md">
               <EditionFields draft={draft} onChange={setDraft} errors={errors} />
               {conflict && (
-                <Alert color="yellow" icon={<IconAlertTriangle size={16} />}>
+                <Alert color="warning" icon={<IconAlertTriangle size={16} />}>
                   <Group gap="sm">
                     <Text size="sm">{t("edition.exists", { title: conflict.title })}</Text>
                     <Anchor
@@ -198,7 +203,9 @@ function EditionSection({
                 </Alert>
               )}
               {updateEdition.isError && !conflict && (
-                <Alert color="red">{t("edition.saveFailed")}</Alert>
+                <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
+                  {t("edition.saveFailed")}
+                </Alert>
               )}
               <Group>
                 <Button type="submit" loading={updateEdition.isPending}>
@@ -243,7 +250,6 @@ function EditionSection({
                   {!confirmDelete && (
                     <Button
                       variant="subtle"
-                      color="red"
                       leftSection={<IconTrash size={16} />}
                       onClick={() => setConfirmDelete(true)}
                     >
@@ -321,12 +327,8 @@ function EditionView({ edition }: { edition: EditionDetail }) {
         </Text>
       )}
       <Group gap="xs">
-        <Badge variant="light">{t(`mediaTypes.${type}`)}</Badge>
-        {edition.format && (
-          <Badge variant="light" color="gray">
-            {t(`formats.${edition.format as "other"}`)}
-          </Badge>
-        )}
+        <Tag>{t(`mediaTypes.${type}`)}</Tag>
+        {edition.format && <Tag>{t(`formats.${edition.format as "other"}`)}</Tag>}
       </Group>
       {rows.length > 0 && (
         <Table variant="vertical" layout="fixed" withTableBorder={false} maw={520}>
@@ -373,11 +375,11 @@ function ConfirmDelete({
 }) {
   const { t } = useTranslation();
   return (
-    <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+    <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
       <Stack gap="sm">
         <Text size="sm">{message}</Text>
         <Group>
-          <Button color="red" size="xs" loading={pending} onClick={onConfirm}>
+          <Button color="danger" size="xs" loading={pending} onClick={onConfirm}>
             {confirm}
           </Button>
           {extra && (
@@ -447,7 +449,11 @@ function WishSection({
           <form onSubmit={save}>
             <Stack gap="md">
               <WishFields workspaceId={workspaceId} draft={draft} onChange={setDraft} />
-              {updateWish.isError && <Alert color="red">{t("edition.saveFailed")}</Alert>}
+              {updateWish.isError && (
+                <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
+                  {t("edition.saveFailed")}
+                </Alert>
+              )}
               <Group>
                 <Button type="submit" size="xs" loading={updateWish.isPending}>
                   {t("edition.save")}
@@ -578,7 +584,7 @@ function CopyCard({
     if (result.editionDeleted)
       await navigate({ to: "/workspaces/$workspaceId", params: { workspaceId } });
     else if (result.wished)
-      notifications.show({ color: "teal", message: t("wish.kept", { title: edition.title }) });
+      notifications.show({ color: "success", message: t("wish.kept", { title: edition.title }) });
   };
 
   if (editing)
@@ -608,9 +614,7 @@ function CopyCard({
           <Group gap="sm">
             <Text fw={500}>{t("copy.number", { n: number })}</Text>
             {copy.condition ? (
-              <Badge variant="light" color="gray">
-                {t(`conditions.${copy.condition as "good"}`)}
-              </Badge>
+              <Tag>{t(`conditions.${copy.condition as "good"}`)}</Tag>
             ) : (
               <Text size="sm" c="dimmed">
                 {t("copy.noCondition")}
@@ -622,7 +626,6 @@ function CopyCard({
               <Tooltip label={t("copy.edit")}>
                 <ActionIcon
                   variant="subtle"
-                  color="gray"
                   aria-label={t("copy.edit")}
                   onClick={() => setEditing(true)}
                 >
@@ -632,7 +635,6 @@ function CopyCard({
               <Tooltip label={t("copy.delete")}>
                 <ActionIcon
                   variant="subtle"
-                  color="red"
                   aria-label={t("copy.delete")}
                   onClick={() => setConfirmDelete(true)}
                 >
@@ -704,7 +706,11 @@ function CopyForm({
     <form onSubmit={save}>
       <Stack gap="md">
         <CopyFields draft={draft} onChange={setDraft} currency={currency} priceError={priceError} />
-        {mutation.isError && <Alert color="red">{t("edition.saveFailed")}</Alert>}
+        {mutation.isError && (
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
+            {t("edition.saveFailed")}
+          </Alert>
+        )}
         <Group>
           <Button type="submit" size="xs" loading={mutation.isPending}>
             {t("edition.save")}

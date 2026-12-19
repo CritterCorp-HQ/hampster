@@ -32,9 +32,9 @@ export function CollectionSettingsCard({ workspaceId }: { workspaceId: string })
     },
     onSuccess: (data) => {
       queryClient.setQueryData(settingsKey(workspaceId), data);
-      notifications.show({ color: "teal", message: t("catalogSettings.saved") });
+      notifications.show({ color: "success", message: t("catalogSettings.saved") });
     },
-    onError: (error) => notifications.show({ color: "red", message: error.message }),
+    onError: (error) => notifications.show({ color: "danger", message: error.message }),
   });
 
   return (
@@ -53,7 +53,7 @@ export function CollectionSettingsCard({ workspaceId }: { workspaceId: string })
           onChange={(currency) => currency && save.mutate(currency)}
         />
         {settings.isError && (
-          <Text c="red" size="sm">
+          <Text fw={500} size="sm">
             {t("edition.saveFailed")}
           </Text>
         )}

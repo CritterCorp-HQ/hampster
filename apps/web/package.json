@@ -10,6 +10,7 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@crittercorp/brand": "1.0.1",
     "@hampster/core": "workspace:*",
     "@mantine/core": "9.8.1",
     "@mantine/hooks": "9.8.1",

@@ -84,12 +84,12 @@ export function MembersPage() {
     <Stack gap="lg">
       <Title order={3}>{t("members.title")}</Title>
       {error && (
-        <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+        <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
           {error.message}
         </Alert>
       )}
       <Table.ScrollContainer minWidth={480}>
-        <Table verticalSpacing="sm">
+        <Table verticalSpacing="sm" style={{ borderTop: "var(--cc-rule)" }}>
           <Table.Thead>
             <Table.Tr>
               <Table.Th>{t("members.name")}</Table.Th>
@@ -133,8 +133,7 @@ export function MembersPage() {
                     {(isOwner || isMe) && (
                       <Tooltip label={isMe ? t("members.leave") : t("members.remove")}>
                         <ActionIcon
-                          variant="subtle"
-                          color="red"
+                          variant="outline"
                           aria-label={isMe ? t("members.leave") : t("members.remove")}
                           loading={
                             removeMember.isPending && removeMember.variables === member.userId
@@ -238,14 +237,15 @@ function Invitations({ workspaceId }: { workspaceId: string }) {
           </Group>
         </form>
         {create.isError && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {create.error.message}
           </Alert>
         )}
 
         {create.data && (
           <Alert
-            color="teal"
+            color="success"
+            icon={<IconCheck size={16} />}
             title={t("members.linkReady", { role: t(`roles.${create.data.role}`) })}
           >
             <Group wrap="nowrap" gap="xs">
@@ -289,8 +289,7 @@ function Invitations({ workspaceId }: { workspaceId: string }) {
                 </Text>
                 <Button
                   size="compact-sm"
-                  variant="subtle"
-                  color="red"
+                  variant="outline"
                   loading={revoke.isPending && revoke.variables === invitation.id}
                   onClick={() => revoke.mutate(invitation.id)}
                 >

@@ -3,6 +3,7 @@
 What every app gets from the template. Source of truth:
 [`apps/server/src/db/schema.ts`](../apps/server/src/db/schema.ts) (the platform tables come first).
 The app's own data model lives in `docs/domain/`.
+The shared screens follow the light-only [CritterCorp theme](adr/0111-crittercorp-styleguide.md).
 
 ```
 users ──< workspace_members >── workspaces ──< (the app's tables, each with workspace_id)

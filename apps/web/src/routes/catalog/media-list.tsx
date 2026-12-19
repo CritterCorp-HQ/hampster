@@ -3,10 +3,8 @@ import { FORMATS, MEDIA_TYPES, type MediaType } from "@hampster/core";
 import {
   Alert,
   Anchor,
-  Badge,
   Box,
   Button,
-  Card,
   Center,
   CloseButton,
   Group,
@@ -23,11 +21,20 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
-import { IconLayoutGrid, IconList, IconPlus, IconScan, IconSearch } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconLayoutGrid,
+  IconList,
+  IconPlus,
+  IconScan,
+  IconSearch,
+} from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import styles from "../../app.module.css";
+import { Scene } from "../../scene.tsx";
 import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import {
   MEDIA_SORTS,
@@ -38,6 +45,7 @@ import {
   parseMediaSearch,
 } from "./catalog-api.ts";
 import { Cover } from "./cover.tsx";
+import { Tag } from "./tag.tsx";
 
 type View = "table" | "grid";
 const VIEW_KEY = "hampster.mediaView";
@@ -210,14 +218,18 @@ export function MediaListPage() {
         />
       </Group>
 
-      {media.isError && <Alert color="red">{t("media.loadFailed")}</Alert>}
+      {media.isError && (
+        <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
+          {t("media.loadFailed")}
+        </Alert>
+      )}
       {media.isPending && (
         <Center py="xl">
           <Loader />
         </Center>
       )}
       {data && data.total === 0 && (
-        <Card withBorder padding="xl">
+        <Scene compact>
           <Stack gap="xs" align="center">
             <Text>{filtered ? t("media.noResults") : t("media.empty")}</Text>
             {filtered ? (
@@ -234,7 +246,7 @@ export function MediaListPage() {
               canEdit && <Text c="dimmed">{t("media.emptyHint")}</Text>
             )}
           </Stack>
-        </Card>
+        </Scene>
       )}
       {data && data.items.length > 0 && (
         <Box style={{ opacity: media.isPlaceholderData ? 0.6 : 1 }}>
@@ -290,11 +302,7 @@ function EditionLink({
 function CopiesBadge({ count }: { count: number }) {
   const { t } = useTranslation();
   if (count <= 1) return null;
-  return (
-    <Badge variant="light" color="gray" size="sm">
-      {t("media.copies", { count })}
-    </Badge>
-  );
+  return <Tag>{t("media.copies", { count })}</Tag>;
 }
 
 function MediaTable({ workspaceId, items }: { workspaceId: string; items: MediaItem[] }) {
@@ -361,13 +369,13 @@ function MediaTable({ workspaceId, items }: { workspaceId: string; items: MediaI
       </Table>
 
       {/* Phones: a compact list. */}
-      <Stack gap={0} hiddenFrom="sm">
+      <Stack gap="sm" hiddenFrom="sm">
         {items.map((item) => (
           <UnstyledButton
+            className={styles.tile}
             key={item.id}
             onClick={() => open(item.id)}
             py="xs"
-            style={{ borderBottom: "1px solid var(--mantine-color-default-border)" }}
           >
             <Group gap="sm" wrap="nowrap" align="flex-start">
               <Cover
@@ -407,6 +415,7 @@ function MediaGrid({ workspaceId, items }: { workspaceId: string; items: MediaIt
     <SimpleGrid cols={{ base: 2, xs: 3, md: 4, lg: 6 }} spacing="md" verticalSpacing="lg">
       {items.map((item) => (
         <UnstyledButton
+          className={styles.tile}
           key={item.id}
           renderRoot={(props) => (
             <Link

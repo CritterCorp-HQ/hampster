@@ -3,10 +3,11 @@
  * candidates (HAM-5). Used by "Medium hinzufügen" and by the refresh of records without a barcode.
  */
 import { Alert, Button, Group, Loader, Stack, Text, TextInput } from "@mantine/core";
-import { IconSearch } from "@tabler/icons-react";
+import { IconAlertTriangle, IconSearch } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Scene } from "../../scene.tsx";
 import { CandidateList, type CandidateView } from "./candidate-list.tsx";
 import { searchReleases } from "./catalog-api.ts";
 
@@ -29,6 +30,7 @@ export function ReleaseSearch({
   const { t } = useTranslation();
   const [catalogueNumber, setCatalogueNumber] = useState(initial?.catalogueNumber ?? "");
   const [text, setText] = useState(initial?.text ?? "");
+  const [submitted, setSubmitted] = useState(false);
   const search = useMutation({
     mutationFn: () =>
       searchReleases(workspaceId, {
@@ -39,6 +41,7 @@ export function ReleaseSearch({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    setSubmitted(true);
     event.stopPropagation();
     if (catalogueNumber.trim() || text.trim()) search.mutate();
   };
@@ -60,26 +63,26 @@ export function ReleaseSearch({
           style={{ flex: 1, minWidth: 200 }}
           label={t("releaseSearch.text")}
           description={t("releaseSearch.textHint")}
+          error={submitted && !catalogueNumber.trim() && !text.trim() && t("common.queryRequired")}
           value={text}
           onChange={(e) => setText(e.currentTarget.value)}
           onKeyDown={(e) => e.key === "Enter" && submit(e as unknown as FormEvent)}
         />
-        <Button
-          leftSection={<IconSearch size={16} />}
-          loading={search.isPending}
-          disabled={!catalogueNumber.trim() && !text.trim()}
-          onClick={submit}
-        >
+        <Button leftSection={<IconSearch size={16} />} loading={search.isPending} onClick={submit}>
           {t("releaseSearch.search")}
         </Button>
       </Group>
       {search.isPending && <Loader size="sm" />}
-      {search.isError && <Alert color="red">{t("lookup.failed")}</Alert>}
+      {search.isError && (
+        <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
+          {t("lookup.failed")}
+        </Alert>
+      )}
       {found?.unsupported && <Text size="sm">{t("releaseSearch.noSource")}</Text>}
       {found && !found.unsupported && candidates.length === 0 && (
-        <Text size="sm" c="dimmed">
-          {t("releaseSearch.none")}
-        </Text>
+        <Scene compact>
+          <Text size="sm">{t("releaseSearch.none")}</Text>
+        </Scene>
       )}
       {candidates.length > 0 && (
         <CandidateList

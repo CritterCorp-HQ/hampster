@@ -57,12 +57,7 @@ export function LookupField({
             if (e.key === "Enter") void search(e as unknown as FormEvent);
           }}
         />
-        <Button
-          leftSection={<IconSearch size={16} />}
-          loading={loading}
-          disabled={!code.trim()}
-          onClick={search}
-        >
+        <Button leftSection={<IconSearch size={16} />} loading={loading} onClick={search}>
           {t("lookup.search")}
         </Button>
       </Group>
@@ -103,16 +98,16 @@ export function LookupNotice({
   return (
     <Stack gap="xs">
       {found ? (
-        <Alert color="teal" icon={<IconInfoCircle size={16} />} py="xs">
+        <Alert color="success" icon={<IconInfoCircle size={16} />} py="xs">
           {t("lookup.found", { sources: used.join(", ") })}
         </Alert>
       ) : (
-        <Alert color="gray" icon={<IconInfoCircle size={16} />} py="xs">
+        <Alert color="info" icon={<IconInfoCircle size={16} />} py="xs">
           {unsupported ? t("lookup.noSource") : t("lookup.notFound")}
         </Alert>
       )}
       {failed.map((outcome) => (
-        <Alert key={outcome.id} color="yellow" icon={<IconAlertTriangle size={16} />} py="xs">
+        <Alert key={outcome.id} color="warning" icon={<IconAlertTriangle size={16} />} py="xs">
           {t("lookup.unreachable", { source: t(`sources.${outcome.id}`) })}
         </Alert>
       ))}

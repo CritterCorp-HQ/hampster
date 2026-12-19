@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../../i18n/format.ts";
+import { Scene } from "../../scene.tsx";
 import { CandidateList, type CandidateView } from "../catalog/candidate-list.tsx";
 import { Cover } from "../catalog/cover.tsx";
 import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
@@ -30,13 +31,21 @@ export function QueuePage() {
     <Stack gap="lg" maw={760}>
       <Title order={2}>{t("queue.title")}</Title>
       {queue.isLoading && <Loader size="sm" />}
-      {queue.isError && <Alert color="red">{t("queue.loadFailed")}</Alert>}
+      {queue.isError && (
+        <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
+          {t("queue.loadFailed")}
+        </Alert>
+      )}
       {failed && (
-        <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+        <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
           {t("queue.actionFailed")}
         </Alert>
       )}
-      {queue.data && items.length === 0 && <Text c="dimmed">{t("queue.empty")}</Text>}
+      {queue.data && items.length === 0 && (
+        <Scene compact>
+          <Text>{t("queue.empty")}</Text>
+        </Scene>
+      )}
       {items.map((item) => (
         <QueueEntry key={item.id} item={item} workspaceId={workspaceId} actions={actions} />
       ))}
