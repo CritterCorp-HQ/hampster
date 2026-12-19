@@ -28,6 +28,8 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import styles from "../../app.module.css";
+import emptyWishlist from "../../assets/illustrations/empty-wishlist.png";
+import noResults from "../../assets/illustrations/no-results.png";
 import { useFormat } from "../../i18n/format.ts";
 import { Scene } from "../../scene.tsx";
 import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
@@ -214,7 +216,7 @@ export function WishlistPage() {
         </Center>
       )}
       {data && data.total === 0 && (
-        <Scene compact>
+        <Scene compact art={filtered ? noResults : emptyWishlist}>
           <Stack gap="xs" align="center">
             <Text>{filtered ? t("wish.noResults") : t("wish.empty")}</Text>
             {filtered ? (

@@ -34,6 +34,8 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import styles from "../../app.module.css";
+import emptyCollection from "../../assets/illustrations/empty-collection.png";
+import noResults from "../../assets/illustrations/no-results.png";
 import { Scene } from "../../scene.tsx";
 import { useCurrentWorkspace, useWorkspaceId } from "../workspaces.tsx";
 import {
@@ -229,7 +231,7 @@ export function MediaListPage() {
         </Center>
       )}
       {data && data.total === 0 && (
-        <Scene compact>
+        <Scene compact art={filtered ? noResults : emptyCollection}>
           <Stack gap="xs" align="center">
             <Text>{filtered ? t("media.noResults") : t("media.empty")}</Text>
             {filtered ? (

@@ -7,6 +7,7 @@ import { IconAlertTriangle, IconSearch } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import noResults from "../../assets/illustrations/no-results.png";
 import { Scene } from "../../scene.tsx";
 import { CandidateList, type CandidateView } from "./candidate-list.tsx";
 import { searchReleases } from "./catalog-api.ts";
@@ -80,7 +81,7 @@ export function ReleaseSearch({
       )}
       {found?.unsupported && <Text size="sm">{t("releaseSearch.noSource")}</Text>}
       {found && !found.unsupported && candidates.length === 0 && (
-        <Scene compact>
+        <Scene compact art={noResults}>
           <Text size="sm">{t("releaseSearch.none")}</Text>
         </Scene>
       )}

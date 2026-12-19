@@ -5,6 +5,7 @@ import { IconAlertTriangle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import emptyQueue from "../../assets/illustrations/empty-queue.png";
 import { useFormat } from "../../i18n/format.ts";
 import { Scene } from "../../scene.tsx";
 import { CandidateList, type CandidateView } from "../catalog/candidate-list.tsx";
@@ -42,7 +43,7 @@ export function QueuePage() {
         </Alert>
       )}
       {queue.data && items.length === 0 && (
-        <Scene compact>
+        <Scene compact art={emptyQueue}>
           <Text>{t("queue.empty")}</Text>
         </Scene>
       )}

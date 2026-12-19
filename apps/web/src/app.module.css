@@ -9,7 +9,7 @@
   max-width: 1100px;
   margin: clamp(16px, 5vh, 64px) auto;
   padding: 0 20px;
-  gap: 4%;
+  gap: max(24px, 4%);
 }
 .scene[data-compact] {
   max-width: 680px;

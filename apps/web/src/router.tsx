@@ -38,6 +38,8 @@ import {
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import styles from "./app.module.css";
+import login from "./assets/illustrations/login.png";
+import notFound from "./assets/illustrations/not-found.png";
 import { LanguageMenu, LanguageSubMenu } from "./language-menu.tsx";
 import { queryClient } from "./query-client.ts";
 import { AccountPage } from "./routes/account.tsx";
@@ -94,7 +96,7 @@ const rootRoute = createRootRoute({ notFoundComponent: MissingPage, component: (
 function MissingPage() {
   const { t } = useTranslation();
   return (
-    <Scene>
+    <Scene art={notFound}>
       <Title>{t("common.missing")}</Title>
       <Anchor component={Link} to="/">
         {t("common.appName")}
@@ -107,7 +109,7 @@ function AppTitle() {
   const { t } = useTranslation();
   return (
     <Group gap="xs" wrap="nowrap">
-      <Image src="/favicon.png" alt="" w={32} h={32} />
+      <Image src="/logo.png" alt="" w={32} h={32} />
       <Title order={4}>{t("common.appName")}</Title>
     </Group>
   );
@@ -126,7 +128,7 @@ function PublicLayout() {
         </Group>
         <LanguageMenu />
       </Group>
-      <Scene>
+      <Scene art={login}>
         <Outlet />
       </Scene>
     </Box>

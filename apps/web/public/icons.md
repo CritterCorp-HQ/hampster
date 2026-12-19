@@ -8,4 +8,4 @@ Single transparent PNG illustration. Copy reference hamster woman exactly, 1950s
 
 ## Post-processing
 
-Cleared alpha below 8/255 and removed isolated components smaller than 20 pixels or with peak alpha below 32/255. Masked the head above the shoulders and cropped from (190, −85) to (1046, 771). Resized to 512 px with Lanczos and added a black silhouette underneath using a 9 px maximum filter (29 px for favicon-32.png). Kept logo.png transparent. Composited on #FC71A8 and resized with Lanczos for favicon.png (64 px), favicon-32.png, favicon-192.png and apple-touch-icon.png (180 px).
+Cleared alpha below 8/255 and removed isolated components smaller than 20 pixels or with peak alpha below 32/255. Masked the head above the shoulders and cropped from (190, −85) to (1046, 771). Resized to 512 px with Lanczos and added a black silhouette underneath using a 9 px maximum filter (29 px for favicon-32.png). Kept logo.png transparent. Composited on #FC71A8 and resized with Lanczos for favicon-32.png, favicon-192.png and apple-touch-icon.png (180 px).

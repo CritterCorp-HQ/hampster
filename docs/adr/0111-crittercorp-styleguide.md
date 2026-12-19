@@ -24,4 +24,7 @@ Validate forms on submit. Address the reader as “du” in German.
 The provider and HTML force light mode. Users who chose a dark system appearance lose automatic
 dark mode because the shared palette defines only light. Inter and Inter Tight ship with the
 app and load from its own origin. Updating the theme requires a package bump and visual review.
-Empty illustration slots reserve their space until artwork is available.
+The logo, icons and six decorative scenes use the suite’s hamster character. The adjacent
+Markdown files in `apps/web/src/assets/illustrations/` and `apps/web/public/icons.md` record
+the reference images, generation prompts and post-processing. Scene copy carries the message,
+so illustrations have empty alt text.
