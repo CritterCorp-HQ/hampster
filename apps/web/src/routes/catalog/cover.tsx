@@ -31,6 +31,7 @@ export function Cover({
   ratio?: number;
 }) {
   const Icon = typeIcon(type);
+  const src = hash ? coverUrl(workspaceId, editionId, hash, size) : "";
   return (
     <Box
       w={width}
@@ -40,20 +41,40 @@ export function Cover({
         borderRadius: "var(--mantine-radius-sm)",
         overflow: "hidden",
         border: "var(--cc-rule)",
-        background: hash ? "var(--cc-paper)" : "var(--cc-hampster)",
+        position: "relative",
+        background: "var(--cc-paper)",
       }}
     >
       {hash ? (
-        <Image
-          src={coverUrl(workspaceId, editionId, hash, size)}
-          alt=""
-          h="100%"
-          w="100%"
-          fit="contain"
-          loading="lazy"
-        />
+        <>
+          {/* Fills what the image leaves free with the cover's own colours. */}
+          <Image
+            src={src}
+            alt=""
+            aria-hidden
+            h="100%"
+            w="100%"
+            fit="cover"
+            loading="lazy"
+            style={{
+              position: "absolute",
+              inset: 0,
+              filter: "blur(16px) saturate(1.2)",
+              transform: "scale(1.3)",
+            }}
+          />
+          <Image
+            src={src}
+            alt=""
+            h="100%"
+            w="100%"
+            fit="contain"
+            loading="lazy"
+            style={{ position: "relative" }}
+          />
+        </>
       ) : (
-        <Center h="100%">
+        <Center h="100%" c="dimmed">
           <Icon size={size === "thumb" ? 18 : 48} stroke={1.25} />
         </Center>
       )}

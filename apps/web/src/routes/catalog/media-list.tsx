@@ -210,11 +210,19 @@ export function MediaListPage() {
           data={[
             {
               value: "table",
-              label: <IconList size={16} aria-label={t("media.viewTable")} />,
+              label: (
+                <Center>
+                  <IconList size={16} aria-label={t("media.viewTable")} />
+                </Center>
+              ),
             },
             {
               value: "grid",
-              label: <IconLayoutGrid size={16} aria-label={t("media.viewGrid")} />,
+              label: (
+                <Center>
+                  <IconLayoutGrid size={16} aria-label={t("media.viewGrid")} />
+                </Center>
+              ),
             },
           ]}
         />
