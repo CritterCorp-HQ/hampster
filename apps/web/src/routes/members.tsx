@@ -46,10 +46,13 @@ export function MembersPage() {
       return res.json();
     },
   });
-  const refreshMembers = async () => {
-    await queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "invitations"] });
-    await queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "members"] });
-  };
+  // Removing or demoting an owner also withdraws their open invitations.
+  const refreshMembers = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "members"] }),
+      queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "invitations"] }),
+    ]);
+
   const changeRole = useMutation({
     mutationFn: async ({ userId, role }: { userId: string; role: Role }) => {
       const res = await api.workspaces[":workspaceId"].members[":userId"].$patch({
@@ -285,7 +288,8 @@ function Invitations({ workspaceId }: { workspaceId: string }) {
               <Group key={invitation.id} justify="space-between">
                 <Text size="sm">
                   {t(`roles.${invitation.role}`)} · {invitation.email ?? t("members.anyEmail")} ·{" "}
-                  {t("members.validUntil", { date: date(invitation.expiresAt) })}
+                  {t("members.validUntil", { date: date(invitation.expiresAt) })} ·{" "}
+                  {t("members.invitedBy", { name: invitation.createdByName })}
                 </Text>
                 <Button
                   size="compact-sm"

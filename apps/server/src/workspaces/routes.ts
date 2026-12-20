@@ -12,7 +12,11 @@ import { MAX_WORKSPACE_NAME_LENGTH, normalizeWorkspaceName } from "@hampster/cor
 import { and, asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { INVITATION_TTL_DAYS, newInvitationToken } from "../auth/invitations.ts";
+import {
+  INVITATION_TTL_DAYS,
+  newInvitationToken,
+  revokeInvitationsOf,
+} from "../auth/invitations.ts";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import { invitations, memberRole, users, workspaceMembers, workspaces } from "../db/schema.ts";
@@ -145,8 +149,6 @@ export function workspaceRoutes({
             ) {
               return "last_owner" as const;
             }
-            if (member.role === "owner" && next !== "owner")
-              await withdraw(tx, workspaceId, userId);
             await tx
               .update(workspaceMembers)
               .set({ role: next })
@@ -156,6 +158,8 @@ export function workspaceRoutes({
                   eq(workspaceMembers.userId, userId),
                 ),
               );
+            // Only owners invite: a demoted owner's open invitations die with the role.
+            if (next !== "owner") await revokeInvitationsOf(tx, workspaceId, userId);
             return "ok" as const;
           });
           if (result === "not_found") return c.json({ error: "not_found" as const }, 404);
@@ -185,7 +189,6 @@ export function workspaceRoutes({
           if (member.role === "owner" && (await ownerCount(tx, workspaceId)) <= 1) {
             return "last_owner" as const;
           }
-          await withdraw(tx, workspaceId, userId);
           await tx
             .delete(workspaceMembers)
             .where(
@@ -194,6 +197,7 @@ export function workspaceRoutes({
                 eq(workspaceMembers.userId, userId),
               ),
             );
+          await revokeInvitationsOf(tx, workspaceId, userId);
           return "ok" as const;
         });
         if (result === "not_found") return c.json({ error: "not_found" as const }, 404);
@@ -211,8 +215,10 @@ export function workspaceRoutes({
             email: invitations.email,
             expiresAt: invitations.expiresAt,
             createdAt: invitations.createdAt,
+            createdByName: users.name,
           })
           .from(invitations)
+          .innerJoin(users, eq(users.id, invitations.createdBy))
           .where(
             and(
               eq(invitations.workspaceId, c.get("workspace").id),
@@ -289,18 +295,6 @@ export function workspaceRoutes({
         },
       )
   );
-}
-
-async function withdraw(tx: Pick<Database, "delete">, workspaceId: string, userId: string) {
-  await tx
-    .delete(invitations)
-    .where(
-      and(
-        eq(invitations.workspaceId, workspaceId),
-        eq(invitations.createdBy, userId),
-        sql`${invitations.acceptedAt} is null and ${invitations.expiresAt} > now()`,
-      ),
-    );
 }
 
 async function ownerCount(tx: Pick<Database, "select">, workspaceId: string) {
