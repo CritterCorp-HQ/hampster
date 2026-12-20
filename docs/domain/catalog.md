@@ -173,4 +173,13 @@ Covers are uploaded as base64 in JSON because the API only takes JSON bodies
 - **Medium hinzufügen**: the barcode lookup (see above), type, the fields of that type, cover, the first copy's details
   (collapsed). "Danach noch eins" keeps the type and starts over for the next item.
 - **An edition**: cover, data and its copies; editors edit both in place.
+- **Cover fotografieren** ([ADR 0112](../adr/0112-cover-correction-in-the-browser-with-opencv.md)),
+  next to "Cover wählen" on an edition and in "Medium hinzufügen" (editors and owners; not in
+  "Erfassen"). A dialog with the camera of "Erfassen" outlines the cover live (OpenCV.js, loaded
+  only now); the shutter (button or Space) opens a review with four draggable corners, the
+  straightened and levelled result, "Nochmal" and "90° drehen". The ratio snaps to square, DVD
+  (0.71), Blu-ray (0.87) or book (2:3) within 5 %. On an edition "Übernehmen" uploads the JPEG
+  at once, in "Medium hinzufügen" it replaces the chosen cover. It counts as a corrected cover,
+  so a refresh doesn't preselect replacing it. Without OpenCV.js or a detected cover the corners
+  start on the type's frame (upright; square for music).
 - **Settings** of the collection: the currency, for owners.
