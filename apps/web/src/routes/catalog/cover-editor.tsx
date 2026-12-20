@@ -1,10 +1,13 @@
 /** Choosing a cover: before an edition exists (a file to upload with it) and on the detail page. */
+
 import { Button, FileButton, Group, Image, Stack, Text } from "@mantine/core";
-import { IconPhotoUp, IconTrash } from "@tabler/icons-react";
+import { useDisclosure } from "@mantine/hooks";
+import { IconCamera, IconPhotoUp, IconTrash } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, COVER_TYPES, MAX_COVER_BYTES, useCatalogMutations } from "./catalog-api.ts";
 import { Cover } from "./cover.tsx";
+import { CoverPhotoDialog } from "./cover-photo-dialog.tsx";
 
 const COVER_WIDTH = 160;
 
@@ -32,6 +35,7 @@ export function CoverPicker({
   const check = useCoverCheck();
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [photoOpen, photo] = useDisclosure(false);
 
   useEffect(() => {
     if (!file) return setPreview(null);
@@ -69,6 +73,24 @@ export function CoverPicker({
           </Button>
         )}
       </FileButton>
+      <Button
+        variant="default"
+        size="xs"
+        leftSection={<IconCamera size={14} />}
+        onClick={photo.open}
+      >
+        {t("edition.takeCoverPhoto")}
+      </Button>
+      <CoverPhotoDialog
+        opened={photoOpen}
+        onClose={photo.close}
+        type={type}
+        onAccept={(photoFile) => {
+          setError(null);
+          onChange(photoFile);
+          photo.close();
+        }}
+      />
       {file && (
         <Button
           variant="subtle"
@@ -104,6 +126,7 @@ export function CoverEditor({
   const check = useCoverCheck();
   const { setCover, removeCover } = useCatalogMutations(workspaceId);
   const [error, setError] = useState<string | null>(null);
+  const [photoOpen, photo] = useDisclosure(false);
 
   const upload = async (file: File) => {
     const problem = check(file);
@@ -147,6 +170,14 @@ export function CoverEditor({
               </Button>
             )}
           </FileButton>
+          <Button
+            variant="default"
+            size="xs"
+            leftSection={<IconCamera size={14} />}
+            onClick={photo.open}
+          >
+            {t("edition.takeCoverPhoto")}
+          </Button>
           {hash && (
             <Button
               variant="subtle"
@@ -159,6 +190,17 @@ export function CoverEditor({
             </Button>
           )}
         </Group>
+      )}
+      {canEdit && (
+        <CoverPhotoDialog
+          opened={photoOpen}
+          onClose={photo.close}
+          type={type}
+          onAccept={async (file) => {
+            photo.close();
+            await upload(file);
+          }}
+        />
       )}
       {error && (
         <Text size="xs" fw={500}>

@@ -1,6 +1,7 @@
 export * from "./app.ts";
 export * from "./capture.ts";
 export * from "./catalog.ts";
+export * from "./cover-photo.ts";
 export * from "./debounce.ts";
 export * from "./film.ts";
 export * from "./lookup.ts";

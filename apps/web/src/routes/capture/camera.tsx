@@ -1,38 +1,12 @@
 /** The camera of "Erfassen": keeps the picture open, recognises codes and hands each one over once. */
 import { debounceFrame, initialDebounce } from "@hampster/core";
-import { Alert, Box, Select, Stack, Text } from "@mantine/core";
-import { IconCameraOff } from "@tabler/icons-react";
-import { useEffect, useRef, useState } from "react";
+import { Box, Stack } from "@mantine/core";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { type CodeDetector, createDetector } from "./detector.ts";
+import { CameraOff, CameraSelect, useCamera } from "./use-camera.tsx";
 
-const DEVICE_KEY = "hampster.cameraDevice";
 const FRAME_INTERVAL_MS = 100;
-
-function stop(stream: MediaStream) {
-  for (const track of stream.getTracks()) track.stop();
-}
-
-type Status = "starting" | "running" | "denied" | "unavailable";
-
-function readDevice(): string | null {
-  try {
-    return localStorage.getItem(DEVICE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-/** Whether this page is in front: the camera is off in a background tab. */
-function usePageVisible() {
-  const [visible, setVisible] = useState(() => document.visibilityState === "visible");
-  useEffect(() => {
-    const update = () => setVisible(document.visibilityState === "visible");
-    document.addEventListener("visibilitychange", update);
-    return () => document.removeEventListener("visibilitychange", update);
-  }, []);
-  return visible;
-}
 
 export function Camera({
   onCode,
@@ -44,68 +18,19 @@ export function Camera({
   frameColor: string;
 }) {
   const { t } = useTranslation();
-  const visible = usePageVisible();
-  const video = useRef<HTMLVideoElement>(null);
+  const camera = useCamera(1280);
+  const { video, status, setStatus } = camera;
   const onCodeRef = useRef(onCode);
   onCodeRef.current = onCode;
-  const [status, setStatus] = useState<Status>("starting");
-  const [devices, setDevices] = useState<{ value: string; label: string }[]>([]);
-  const [deviceId, setDeviceId] = useState<string | null>(readDevice);
 
   useEffect(() => {
-    if (!visible) return;
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setStatus("unavailable");
-      return;
-    }
+    if (status !== "running") return;
+    const element = video.current;
+    if (!element) return;
     let cancelled = false;
-    let stream: MediaStream | undefined;
     let timer: ReturnType<typeof setInterval> | undefined;
-    setStatus("starting");
 
     (async () => {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: deviceId
-            ? { deviceId: { exact: deviceId }, width: { ideal: 1280 } }
-            : { facingMode: "environment", width: { ideal: 1280 } },
-          audio: false,
-        });
-      } catch (error) {
-        const name = (error as { name?: string }).name;
-        // A remembered camera that is gone: fall back to the default one.
-        if (
-          !cancelled &&
-          deviceId &&
-          (name === "OverconstrainedError" || name === "NotFoundError")
-        ) {
-          setDeviceId(null);
-          return;
-        }
-        if (!cancelled)
-          setStatus(
-            name === "NotAllowedError" || name === "SecurityError" ? "denied" : "unavailable",
-          );
-        return;
-      }
-      if (cancelled) {
-        stop(stream);
-        return;
-      }
-      const element = video.current;
-      if (!element) return;
-      element.srcObject = stream;
-      await element.play().catch(() => undefined);
-      // Labels are only available once permission is granted.
-      const all = await navigator.mediaDevices.enumerateDevices().catch(() => []);
-      if (cancelled) return;
-      setDevices(
-        all
-          .filter((device) => device.kind === "videoinput")
-          .map((device, i) => ({ value: device.deviceId, label: device.label || `${i + 1}` })),
-      );
-      setStatus("running");
-
       let detector: CodeDetector;
       try {
         detector = await createDetector();
@@ -113,6 +38,7 @@ export function Camera({
         if (!cancelled) setStatus("unavailable");
         return;
       }
+      if (cancelled) return;
       let state = initialDebounce();
       let busy = false;
       timer = setInterval(async () => {
@@ -133,29 +59,10 @@ export function Camera({
     return () => {
       cancelled = true;
       if (timer) clearInterval(timer);
-      if (stream) stop(stream);
-      if (video.current) video.current.srcObject = null;
     };
-  }, [deviceId, visible]);
+  }, [status, video, setStatus]);
 
-  const choose = (value: string | null) => {
-    setDeviceId(value);
-    try {
-      if (value) localStorage.setItem(DEVICE_KEY, value);
-      else localStorage.removeItem(DEVICE_KEY);
-    } catch {
-      // Only a convenience.
-    }
-  };
-
-  if (status === "denied" || status === "unavailable")
-    return (
-      <Alert color="info" icon={<IconCameraOff size={16} />} title={t("capture.camera.offTitle")}>
-        <Text size="sm">
-          {t(status === "denied" ? "capture.camera.denied" : "capture.camera.unavailable")}
-        </Text>
-      </Alert>
-    );
+  if (status === "denied" || status === "unavailable") return <CameraOff status={status} />;
 
   return (
     <Stack gap="xs">
@@ -177,16 +84,7 @@ export function Camera({
           style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
         />
       </Box>
-      {devices.length > 1 && (
-        <Select
-          size="xs"
-          aria-label={t("capture.camera.choose")}
-          data={devices}
-          value={deviceId ?? devices[0]?.value ?? null}
-          allowDeselect={false}
-          onChange={choose}
-        />
-      )}
+      <CameraSelect camera={camera} />
     </Stack>
   );
 }

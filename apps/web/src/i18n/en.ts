@@ -360,6 +360,18 @@ export const en: Translation = {
     resetFilters: "Reset filters",
     loadFailed: "The media could not be loaded.",
   },
+  coverPhoto: {
+    title: "Take cover photo",
+    shutter: "Take photo",
+    hint: "Hold the cover steady in front of the camera. Space or the button takes the photo.",
+    hintManual:
+      "Hold the cover in front of the camera and take the photo; you set the corners afterwards.",
+    corners: "Corners of the cover",
+    result: "Result",
+    retake: "Retake",
+    rotate: "Rotate 90°",
+    accept: "Use photo",
+  },
   capture: {
     nav: "Capture",
     title: "Capture",
@@ -528,6 +540,7 @@ export const en: Translation = {
     more: "More details",
     cover: "Cover",
     chooseCover: "Choose cover",
+    takeCoverPhoto: "Take cover photo",
     replaceCover: "Replace cover",
     removeCover: "Remove cover",
     coverHint: "JPEG, PNG, WebP or AVIF, up to 10 MB.",
