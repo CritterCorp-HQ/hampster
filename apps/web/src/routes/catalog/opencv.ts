@@ -40,29 +40,9 @@ interface Cv {
   CHAIN_APPROX_SIMPLE: number;
 }
 
-let loading: Promise<Cv> | undefined;
-
-/** Loads OpenCV.js once; rejects if the file can't be loaded. */
-export function loadOpenCv(): Promise<Cv> {
-  loading ??= new Promise<Cv>((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = opencvUrl;
-    script.async = true;
-    script.onerror = () => reject(new Error("opencv.js failed to load"));
-    script.onload = () => {
-      const global = (window as unknown as { cv?: unknown }).cv;
-      // Depending on the build, `cv` is the module or a promise of it.
-      Promise.resolve(global)
-        .then((cv) => (cv ? resolve(cv as Cv) : reject(new Error("opencv.js did not start"))))
-        .catch(reject);
-    };
-    document.head.append(script);
-  });
-  // A failed load may be tried again the next time the dialog opens.
-  loading.catch(() => {
-    loading = undefined;
-  });
-  return loading;
+export async function loadOpenCv(): Promise<Cv> {
+  await import(/* @vite-ignore */ opencvUrl);
+  return (globalThis as unknown as { cv: Promise<Cv> }).cv;
 }
 
 /** The four corners of the largest quadrilateral in the picture, or `null`. */
@@ -78,7 +58,7 @@ export function findCover(cv: Cv, picture: ImageData): Corners | null {
     cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
     cv.GaussianBlur(gray, gray, new cv.Size(5, 5), 0);
     cv.Canny(gray, edges, 50, 150);
-    cv.dilate(edges, edges, kernel, undefined, 1);
+    cv.dilate(edges, edges, kernel, { x: -1, y: -1 }, 1);
     cv.findContours(edges, contours, hierarchy, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
 
     const frameArea = picture.width * picture.height;

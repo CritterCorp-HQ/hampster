@@ -145,6 +145,8 @@ export function workspaceRoutes({
             ) {
               return "last_owner" as const;
             }
+            if (member.role === "owner" && next !== "owner")
+              await withdraw(tx, workspaceId, userId);
             await tx
               .update(workspaceMembers)
               .set({ role: next })
@@ -183,6 +185,7 @@ export function workspaceRoutes({
           if (member.role === "owner" && (await ownerCount(tx, workspaceId)) <= 1) {
             return "last_owner" as const;
           }
+          await withdraw(tx, workspaceId, userId);
           await tx
             .delete(workspaceMembers)
             .where(
@@ -203,6 +206,7 @@ export function workspaceRoutes({
         const rows = await db
           .select({
             id: invitations.id,
+            createdBy: invitations.createdBy,
             role: invitations.role,
             email: invitations.email,
             expiresAt: invitations.expiresAt,
@@ -227,18 +231,35 @@ export function workspaceRoutes({
           const input = c.req.valid("json");
           const { token, tokenHash } = newInvitationToken();
           const expiresAt = new Date(Date.now() + INVITATION_TTL_DAYS * 24 * 60 * 60 * 1000);
-          const [created] = await db
-            .insert(invitations)
-            .values({
-              workspaceId: c.get("workspace").id,
-              role: input.role,
-              email: input.email ?? null,
-              tokenHash,
-              createdBy: c.get("user").id,
-              expiresAt,
-            })
-            .returning({ id: invitations.id });
-          if (!created) throw new Error("invitation insert returned no row");
+          const workspaceId = c.get("workspace").id;
+          const created = await db.transaction(async (tx) => {
+            // Serialize issuance with revocation and recheck authority after waiting.
+            await tx.execute(sql`select 1 from workspaces where id = ${workspaceId} for update`);
+            const [member] = await tx
+              .select({ role: workspaceMembers.role })
+              .from(workspaceMembers)
+              .where(
+                and(
+                  eq(workspaceMembers.workspaceId, workspaceId),
+                  eq(workspaceMembers.userId, c.get("user").id),
+                ),
+              );
+            if (member?.role !== "owner") return null;
+            const [created] = await tx
+              .insert(invitations)
+              .values({
+                workspaceId: c.get("workspace").id,
+                role: input.role,
+                email: input.email ?? null,
+                tokenHash,
+                createdBy: c.get("user").id,
+                expiresAt,
+              })
+              .returning({ id: invitations.id });
+            if (!created) throw new Error("invitation insert returned no row");
+            return created;
+          });
+          if (!created) return c.json({ error: "forbidden" as const }, 403);
           // The token is only ever shown here; afterwards just its hash exists.
           const url = `${appUrl.replace(/\/$/, "")}/invite/${token}`;
           return c.json(
@@ -268,6 +289,18 @@ export function workspaceRoutes({
         },
       )
   );
+}
+
+async function withdraw(tx: Pick<Database, "delete">, workspaceId: string, userId: string) {
+  await tx
+    .delete(invitations)
+    .where(
+      and(
+        eq(invitations.workspaceId, workspaceId),
+        eq(invitations.createdBy, userId),
+        sql`${invitations.acceptedAt} is null and ${invitations.expiresAt} > now()`,
+      ),
+    );
 }
 
 async function ownerCount(tx: Pick<Database, "select">, workspaceId: string) {
