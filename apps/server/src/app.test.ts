@@ -37,6 +37,35 @@ describe("app", () => {
     expect(headers.get("x-content-type-options")).toBe("nosniff");
     expect(headers.get("cross-origin-opener-policy")).toBe("same-origin");
   });
+  it("allows larger catalog payloads only on the intended methods and paths", async () => {
+    const { app } = createTestApp(fakeDb(async () => []));
+    const base = "/api/workspaces/w/editions";
+    for (const [method, path, status] of [
+      ["POST", base, 401],
+      ["PUT", `${base}/e/cover`, 401],
+      ["POST", `${base}/e/refresh/apply`, 401],
+      ["POST", `${base}/e/cover`, 413],
+      ["POST", `${base}/e/copies`, 413],
+    ] as const) {
+      const res = await app.request(path, {
+        method,
+        headers: { "content-type": "application/json" },
+        body: "x".repeat(65537),
+      });
+      expect(res.status, path).toBe(status);
+    }
+  });
+  it("keeps dynamic JavaScript confined to the OpenCV worker", async () => {
+    const { app } = createTestApp(fakeDb(async () => []));
+    for (const destination of ["worker", "document"]) {
+      const res = await app.request("/assets/opencv-worker-a123.js", {
+        headers: { "sec-fetch-dest": destination },
+      });
+      expect(res.headers.get("content-security-policy")?.includes("'unsafe-eval'")).toBe(
+        destination === "worker",
+      );
+    }
+  });
   it("reports degraded health when the database is unreachable", async () => {
     const { app } = createTestApp(fakeDb(() => Promise.reject(new Error("ECONNREFUSED"))));
     expect((await app.request("/api/health")).status).toBe(503);

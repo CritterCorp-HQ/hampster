@@ -18,15 +18,13 @@ import { IconCamera, IconRotateClockwise } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CameraOff, CameraSelect, useCamera } from "../capture/use-camera.tsx";
-import { findCover, loadOpenCv } from "./opencv.ts";
+import OpenCvWorker from "./opencv-worker.ts?worker";
 
 const DETECT_WIDTH = 480;
 const DETECT_INTERVAL_MS = 300;
 const PREVIEW_SIDE = 360;
 const RESULT_SIDE = 1600;
 const JPEG_QUALITY = 0.9;
-
-type Cv = Awaited<ReturnType<typeof loadOpenCv>>;
 
 interface Still {
   canvas: HTMLCanvasElement;
@@ -97,7 +95,7 @@ function CoverPhoto({ type, onAccept }: { type: string; onAccept: (file: File) =
   const { t } = useTranslation();
   const camera = useCamera(1920);
   const { video, status } = camera;
-  const [cv, setCv] = useState<Cv | null>(null);
+  const [cv, setCv] = useState<Worker | null>(null);
   const [live, setLive] = useState<Corners | null>(null);
   const [size, setSize] = useState({ width: 4, height: 3 });
   const [still, setStill] = useState<Still | null>(null);
@@ -105,13 +103,12 @@ function CoverPhoto({ type, onAccept }: { type: string; onAccept: (file: File) =
   const [turns, setTurns] = useState(0);
 
   useEffect(() => {
-    let cancelled = false;
-    loadOpenCv()
-      .then((loaded) => !cancelled && setCv(loaded))
-      .catch(() => undefined); // by hand then
-    return () => {
-      cancelled = true;
+    const worker = new OpenCvWorker();
+    worker.onmessage = ({ data }) => {
+      if (data === "ready") setCv(worker);
     };
+    worker.onerror = () => setCv(null);
+    return () => worker.terminate();
   }, []);
 
   // Live outline: a few times a second on a downscaled frame.
@@ -120,7 +117,9 @@ function CoverPhoto({ type, onAccept }: { type: string; onAccept: (file: File) =
     const element = video.current;
     if (!element) return;
     const canvas = document.createElement("canvas");
+    let busy = false;
     const timer = setInterval(() => {
+      if (busy) return;
       if (element.readyState < 2 || !element.videoWidth) return;
       const scale = DETECT_WIDTH / element.videoWidth;
       canvas.width = DETECT_WIDTH;
@@ -128,15 +127,18 @@ function CoverPhoto({ type, onAccept }: { type: string; onAccept: (file: File) =
       const context = canvas.getContext("2d", { willReadFrequently: true });
       if (!context) return;
       context.drawImage(element, 0, 0, canvas.width, canvas.height);
-      try {
-        const found = findCover(cv, context.getImageData(0, 0, canvas.width, canvas.height));
+      cv.onmessage = ({ data: found }: MessageEvent<Corners | null>) => {
+        busy = false;
         setLive(found && (found.map((p) => ({ x: p.x / scale, y: p.y / scale })) as Corners));
-      } catch {
-        setLive(null);
-      }
+      };
+      cv.postMessage(context.getImageData(0, 0, canvas.width, canvas.height));
+      busy = true;
       setSize({ width: element.videoWidth, height: element.videoHeight });
     }, DETECT_INTERVAL_MS);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      cv.onmessage = null;
+    };
   }, [cv, status, still, video]);
 
   const shoot = useCallback(() => {

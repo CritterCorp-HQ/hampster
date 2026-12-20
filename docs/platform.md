@@ -109,3 +109,8 @@ role.
 ## HTTP protection and invitation withdrawal
 
 API requests are limited to 64 KiB before authentication and CSRF checks. Oversized bodies return 413 (`too_large`). The SPA and API disallow framing and suppress referrers. Removing an owner, leaving or losing ownership withdraws their open invitations in that workspace in the same transaction.
+
+Edition creation allows 8 MiB for source snapshots. Cover uploads allow a 10 MiB image
+encoded as base64 plus JSON overhead. Applying a refresh allows both together.
+The CSP allows WebAssembly for barcode detection and inline styles for Mantine.
+Only the OpenCV worker can compile JavaScript strings, as required by its Emscripten bindings.

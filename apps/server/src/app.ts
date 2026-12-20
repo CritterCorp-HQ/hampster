@@ -13,6 +13,7 @@ import { authMiddleware, type SessionEnv } from "./auth/middleware.ts";
 import { sessionRoutes, userAdminRoutes } from "./auth/routes.ts";
 import { captureRoutes } from "./capture/routes.ts";
 import { createScanWorker, type ScanWorker } from "./capture/worker.ts";
+import { MAX_COVER_BYTES } from "./catalog/covers.ts";
 import { lookupRoutes } from "./catalog/lookup-routes.ts";
 import { lookupService } from "./catalog/lookup-service.ts";
 import { catalogRoutes } from "./catalog/routes.ts";
@@ -219,6 +220,18 @@ export function createApi({
   );
 }
 
+function requestLimit(method: string, path: string) {
+  // Up to three source snapshots per medium, including JSON escaping.
+  const snapshots = 8 * 1024 * 1024;
+  const cover = Math.ceil((MAX_COVER_BYTES * 4) / 3) + 1024;
+  if (method === "POST" && /^\/api\/workspaces\/[^/]+\/editions$/.test(path)) return snapshots;
+  if (method === "POST" && /^\/api\/workspaces\/[^/]+\/editions\/[^/]+\/refresh\/apply$/.test(path))
+    return snapshots + cover;
+  if (method === "PUT" && /^\/api\/workspaces\/[^/]+\/editions\/[^/]+\/cover$/.test(path))
+    return cover;
+  return 64 * 1024;
+}
+
 export function createApp(deps: AppDeps) {
   const app = new Hono()
     .use(
@@ -229,18 +242,41 @@ export function createApp(deps: AppDeps) {
           baseUri: ["'none'"],
           objectSrc: ["'none'"],
           frameAncestors: ["'none'"],
-          scriptSrc: ["'self'"],
+          // Only OpenCV's worker needs dynamic JS for Emscripten bindings.
+          scriptSrc: [
+            "'self'",
+            (c) =>
+              /^\/assets\/opencv-worker-[\w-]+\.js$/.test(c.req.path) &&
+              c.req.header("sec-fetch-dest") === "worker"
+                ? "'unsafe-eval'"
+                : "'wasm-unsafe-eval'",
+          ],
           styleSrc: ["'self'", "'unsafe-inline'"],
-          imgSrc: ["'self'", "data:", "blob:"],
+          imgSrc: [
+            "'self'",
+            "data:",
+            "blob:",
+            "https://portal.dnb.de",
+            "https://books.google.com",
+            "https://books.googleusercontent.com",
+            "https://covers.openlibrary.org",
+            "https://coverartarchive.org",
+            "https://archive.org",
+            "https://*.archive.org",
+            "https://i.discogs.com",
+            "https://image.tmdb.org",
+          ],
         },
         xFrameOptions: "DENY",
         referrerPolicy: "no-referrer",
         crossOriginOpenerPolicy: "same-origin",
       }),
     )
-    .use(
-      "/api/*",
-      bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: "too_large" }, 413) }),
+    .use("/api/*", (c, next) =>
+      bodyLimit({
+        maxSize: requestLimit(c.req.method, c.req.path),
+        onError: (c) => c.json({ error: "too_large" }, 413),
+      })(c, next),
     )
     .use("/api/*", csrfMiddleware({ appUrl: deps.appUrl, log: deps.log }))
     .route("/api", createApi(deps))
