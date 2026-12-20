@@ -3,7 +3,7 @@
  * so the data obeys the same rules as data a person enters. Only what the API cannot do (e.g.
  * state an import or a background job would leave) is written directly through `db`.
  */
-
+import { SINGLE_PERSON_MODE } from "@hampster/core";
 import { and, eq } from "drizzle-orm";
 import sharp from "sharp";
 import type { Database } from "../db/client.ts";
@@ -82,6 +82,7 @@ export async function seedDemo({
   dataset,
   today,
   log = () => {},
+  singlePerson = SINGLE_PERSON_MODE,
 }: {
   db: Database;
   /** A fresh, logged-out client per call (owner, partner). */
@@ -89,12 +90,48 @@ export async function seedDemo({
   dataset: DemoDataset;
   today: string;
   log?: (message: string) => void;
+  /** Single-person mode: only the owner and the main workspace (docs/platform.md). */
+  singlePerson?: boolean;
 }): Promise<SeedSummary> {
   const owner = client();
   await call(owner, "POST", "/auth/sign-up/email", dataset.owner);
 
-  const main = await seedWorkspace({ db, client: owner, workspace: dataset.main, today, log });
-  const second = await seedWorkspace({ db, client: owner, workspace: dataset.second, today, log });
+  if (singlePerson) {
+    // The account's workspace exists as soon as the app asks for it; the demo names it.
+    const me = await call<{ workspaces: { id: string }[] }>(owner, "GET", "/me");
+    const own = me.workspaces[0];
+    if (!own) throw new Error("demo seed: no workspace in single-person mode");
+    await call(owner, "PATCH", `/workspaces/${own.id}`, { name: dataset.main.name });
+    const count = await seedWorkspace({
+      db,
+      client: owner,
+      id: own.id,
+      workspace: dataset.main,
+      today,
+      log,
+    });
+    await seedWishes(owner, own.id, dataset.main.wishes ?? [], dataset);
+    return { workspaces: 1, editions: count };
+  }
+
+  const main = await createWorkspace(owner, dataset.main);
+  const mainEditions = await seedWorkspace({
+    db,
+    client: owner,
+    id: main.id,
+    workspace: dataset.main,
+    today,
+    log,
+  });
+  const second = await createWorkspace(owner, dataset.second);
+  const secondEditions = await seedWorkspace({
+    db,
+    client: owner,
+    id: second.id,
+    workspace: dataset.second,
+    today,
+    log,
+  });
 
   const invite = await call<{ url: string }>(owner, "POST", `/workspaces/${main.id}/invitations`, {
     role: "editor",
@@ -108,29 +145,32 @@ export async function seedDemo({
   await seedWishes(owner, main.id, dataset.main.wishes ?? [], dataset);
   await seedWishes(owner, second.id, dataset.second.wishes ?? [], dataset);
 
-  return { workspaces: 2, editions: main.editions + second.editions };
+  return { workspaces: 2, editions: mainEditions + secondEditions };
 }
 
-/** Creates one workspace and loads its media. */
+function createWorkspace(client: ApiClient, workspace: DemoWorkspace): Promise<{ id: string }> {
+  return call<{ id: string }>(client, "POST", "/workspaces", { name: workspace.name });
+}
+
+/** Loads the media and the queue of one workspace (`id`); returns the number of editions. */
 async function seedWorkspace({
   db,
   client,
+  id,
   workspace,
   log,
 }: {
   db: Database;
   client: ApiClient;
+  id: string;
   workspace: DemoWorkspace;
   today: string;
   log: (message: string) => void;
-}): Promise<{ id: string; editions: number }> {
+}): Promise<number> {
   log(`workspace ${workspace.name}`);
-  const { id } = await call<{ id: string }>(client, "POST", "/workspaces", {
-    name: workspace.name,
-  });
   for (const media of workspace.media) await seedMedia(client, id, media);
   await seedQueue(db, id, workspace);
-  return { id, editions: workspace.media.length };
+  return workspace.media.length;
 }
 
 async function seedMedia(client: ApiClient, workspaceId: string, media: DemoMedia) {
