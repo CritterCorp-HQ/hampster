@@ -15,6 +15,7 @@ import {
   type ReleaseIds,
   releaseIdsSchema,
   SOURCE_IDS,
+  SOURCES_OF_TYPE,
   SOURCES_WITH_CREDENTIALS,
   type SourcedType,
   type SourceValues,
@@ -63,15 +64,28 @@ const releaseInput = z.object({
   /** Missing for a release found by a search without barcode. */
   code: z.string().max(40).nullish(),
   releaseIds: releaseIdsSchema,
-  /** Films are looked up by their code and the TMDb ID; records by their release IDs. */
-  type: z.enum(["music", "film"]).default("music"),
+  /** Films are looked up by their code and the TMDb ID; records and books by their release IDs. */
+  type: z.enum(["music", "film", "book"]).default("music"),
 });
-const searchInput = z
-  .object({
-    catalogueNumber: z.string().trim().max(100).optional(),
-    text: z.string().trim().max(200).optional(),
-  })
-  .refine((query) => Boolean(query.catalogueNumber || query.text));
+const searchInput = z.discriminatedUnion("type", [
+  z
+    .object({
+      type: z.literal("music").default("music"),
+      catalogueNumber: z.string().trim().max(100).optional(),
+      text: z.string().trim().max(200).optional(),
+    })
+    .refine((query) => Boolean(query.catalogueNumber || query.text)),
+  z.object({
+    type: z.literal("film"),
+    title: z.string().trim().min(1).max(200),
+    year: z.number().int().min(1800).max(2999).optional(),
+  }),
+  z.object({
+    type: z.literal("book"),
+    title: z.string().trim().min(1).max(200),
+    author: z.string().trim().max(200).optional(),
+  }),
+]);
 const refreshInput = z.object({ releaseIds: releaseIdsSchema.optional() });
 const coverInput = z.object({
   data: z.string().max(Math.ceil((MAX_COVER_BYTES * 4) / 3) + 4),
@@ -225,7 +239,8 @@ export function lookupRoutes({
           return c.json(await payload(workspaceId, barcode, located));
         },
       )
-      // The search without barcode: by catalogue number or artist / title.
+      // The search without barcode: records by catalogue number or artist / title, films and books
+      // by title.
       .post(
         "/:workspaceId/lookup/search",
         requireWorkspaceRole("editor"),
@@ -270,10 +285,14 @@ export function lookupRoutes({
             ? (body.data.releaseIds ?? (old?.releaseIds as ReleaseIds | undefined) ?? {})
             : {};
           // A record without barcode and release IDs can only be found through the search.
-          // Records are found again by their release IDs, films by the TMDb ID.
+          // Records are found again by their release IDs, films by the TMDb ID, books without
+          // ISBN by the IDs of their sources.
           const known =
             (type === "music" && Object.keys(ids).length > 0) ||
-            (type === "film" && Boolean(ids.tmdb));
+            (type === "film" && Boolean(ids.tmdb)) ||
+            (type === "book" &&
+              !(barcode && isIsbn(barcode)) &&
+              SOURCES_OF_TYPE.book.some((source) => ids[source]));
           if (
             !known &&
             !(

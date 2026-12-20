@@ -1,0 +1,22 @@
+{
+  "numFound": 3,
+  "docs": [
+    {
+      "title": "The Lord of the Rings",
+      "author_name": ["Tolkien, J. R. R."],
+      "first_publish_year": 1954,
+      "publisher": ["Allen & Unwin"],
+      "isbn": ["0618640150", "9780618640157"],
+      "number_of_pages_median": 1178,
+      "edition_key": ["OL7353617M"],
+      "cover_edition_key": "OL7353617M",
+      "cover_i": 8474,
+      "language": ["eng"]
+    },
+    {
+      "title": "Ohne Ausgabe",
+      "author_name": ["Niemand"],
+      "first_publish_year": 1900
+    }
+  ]
+}

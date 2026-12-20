@@ -4,6 +4,7 @@
  */
 import {
   emptyValues,
+  MAX_SEARCH_CANDIDATES,
   matchKey,
   mergeSources,
   type SourceId,
@@ -13,7 +14,7 @@ import {
 import { fetchCover } from "./covers.ts";
 import { type LookupResult, SOURCE_TIMEOUT_MS, type SourceOutcome } from "./lookup.ts";
 import type { MusicContext } from "./musicbrainz.ts";
-import { type TmdbFilm, tmdb } from "./tmdb.ts";
+import { type TmdbFilm, type TmdbHit, tmdb } from "./tmdb.ts";
 import { SourceError } from "./types.ts";
 
 /** At most this many TMDb films are looked at when the title matches several. */
@@ -57,6 +58,31 @@ export async function matchTmdb({
   }
 }
 
+/** The TMDb films a title (and year) search lists, as TMDb ranks them; no exact-title filter. */
+export async function searchTmdb({
+  title,
+  year,
+  token,
+  fetch,
+  timeoutMs = SOURCE_TIMEOUT_MS,
+}: {
+  title: string;
+  year?: number | undefined;
+  token: string;
+  fetch: typeof globalThis.fetch;
+  timeoutMs?: number;
+}): Promise<{ outcome: SourceOutcome; hits: TmdbHit[] }> {
+  try {
+    const hits = (await tmdb.search(title, { fetch, timeoutMs, token }, year)).slice(
+      0,
+      MAX_SEARCH_CANDIDATES,
+    );
+    return { outcome: { id: "tmdb", status: hits.length > 0 ? "ok" : "not_found" }, hits };
+  } catch (error) {
+    return { outcome: { id: "tmdb", status: "error", message: failure(error) }, hits: [] };
+  }
+}
+
 /** One TMDb film by its ID (a picked candidate, or the one a snapshot remembers). */
 export async function tmdbById({
   id,
@@ -94,12 +120,15 @@ export async function withTmdb({
   base,
   film,
   outcome,
+  poster = true,
   fetch,
   timeoutMs = SOURCE_TIMEOUT_MS,
 }: {
   base: LookupResult;
   film: TmdbFilm;
   outcome: SourceOutcome;
+  /** Whether TMDb's poster becomes the cover when there is none (not for a picked search hit). */
+  poster?: boolean;
   fetch: typeof globalThis.fetch;
   timeoutMs?: number;
 }): Promise<LookupResult> {
@@ -108,7 +137,7 @@ export async function withTmdb({
     tmdb: { ...emptyValues(), ...film.values },
   });
   let cover = base.cover;
-  if (!cover && film.posterUrl) {
+  if (poster && !cover && film.posterUrl) {
     const poster = await fetchCover(
       film.posterUrl,
       tmdb.coverHosts,

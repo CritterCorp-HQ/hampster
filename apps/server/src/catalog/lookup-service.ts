@@ -4,6 +4,7 @@
  * result (ADR 0105, ADR 0107). Shared by the lookup routes and the capture worker (ADR 0106).
  */
 import {
+  emptyValues,
   MAX_SCAN_CANDIDATES,
   type ReleaseIds,
   type ScanType,
@@ -14,10 +15,11 @@ import {
   type SourceId,
   type SourceValues,
 } from "@hampster/core";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
 import { dataSources, editionSnapshots, editions } from "../db/schema.ts";
-import { matchTmdb, mergeFilm, tmdbById, withTmdb } from "../integrations/film.ts";
+import { lookupBooksByIds, searchBooks } from "../integrations/books.ts";
+import { matchTmdb, mergeFilm, searchTmdb, tmdbById, withTmdb } from "../integrations/film.ts";
 import {
   type LookupResult,
   lookupByCode,
@@ -54,7 +56,17 @@ export interface ScanCandidate {
   ids: ReleaseIds;
   values: SourceValues;
   coverUrl: string | null;
+  /** Films found by a title search: the original title, when it differs. */
+  originalTitle?: string;
+  /** Books found by a title search: the ISBN-13, if the hit has one. */
+  isbn?: string | null;
 }
+
+/** What the search without barcode asks (HAM-5, HAM-14, HAM-13). */
+export type ReleaseSearchQuery =
+  | { type: "music"; catalogueNumber?: string | undefined; text?: string | undefined }
+  | { type: "film"; title: string; year?: number | undefined }
+  | { type: "book"; title: string; author?: string | undefined };
 
 export type Located =
   | { kind: "none"; type: SourcedType; outcomes: SourceOutcome[]; noSources: boolean }
@@ -274,12 +286,14 @@ export function lookupService({
   ): Promise<Located> {
     // Films and books are looked up by their code; a picked one asks again.
     if (type === "film") {
-      if (!code) return none(type);
+      if (!code) return ids.tmdb ? filmByTmdbId(workspaceId, ids.tmdb) : none(type);
       const base = await ask(workspaceId, code, "film", false);
       if (!base.outcomes.some((o) => o.status === "ok"))
         return { kind: "none", type, outcomes: base.outcomes, noSources: false };
       return completeFilm(workspaceId, base, ids.tmdb);
     }
+    if (type === "book" && SOURCES_OF_TYPE.book.some((source) => ids[source]))
+      return bookByIds(workspaceId, code, ids);
     if (type !== "music") return code ? locateFamily(workspaceId, code, type, false) : none(type);
     const enabled = await enabledSources(workspaceId, type);
     if (enabled.length === 0) return { kind: "none", type, outcomes: [], noSources: true };
@@ -353,6 +367,60 @@ export function lookupService({
     };
   }
 
+  /**
+   * A film a title search found, by its TMDb ID alone: no retail title to start from, so TMDb's
+   * German title, director, running time, FSK and year fill the form; no cover (HAM-14).
+   */
+  async function filmByTmdbId(workspaceId: string, id: string): Promise<Located> {
+    const enabled = await enabledSources(workspaceId, "film");
+    const token = (await tokens(workspaceId)).tmdb;
+    if (!enabled.includes("tmdb") || !token)
+      return { kind: "none", type: "film", outcomes: [], noSources: true };
+    const match = await tmdbById({ id, token, fetch });
+    await record(workspaceId, [match.outcome]);
+    const [film] = match.films;
+    if (!film) return { kind: "none", type: "film", outcomes: [match.outcome], noSources: false };
+    const result = await withTmdb({
+      base: {
+        barcode: null,
+        values: emptyValues(),
+        origin: {},
+        outcomes: [],
+        raw: {},
+        cover: null,
+        releaseIds: {},
+      },
+      film,
+      outcome: match.outcome,
+      poster: false,
+      fetch,
+    });
+    return {
+      kind: "found",
+      type: "film",
+      result: {
+        ...result,
+        values: { ...result.values, title: film.title },
+        origin: { ...result.origin, title: "tmdb" },
+      },
+    };
+  }
+
+  /** A book by the IDs of its sources (a search hit without ISBN, or a stored snapshot). */
+  async function bookByIds(
+    workspaceId: string,
+    code: string | null,
+    ids: ReleaseIds,
+  ): Promise<Located> {
+    const enabled = await enabledSources(workspaceId, "book");
+    if (enabled.length === 0) return { kind: "none", type: "book", outcomes: [], noSources: true };
+    const result = await lookupBooksByIds({ ids, enabled, fetch });
+    await record(workspaceId, result.outcomes);
+    return result.outcomes.some((o) => o.status === "ok")
+      ? { kind: "found", type: "book", result: { ...result, barcode: code } }
+      : { kind: "none", type: "book", outcomes: result.outcomes, noSources: false };
+  }
+
   const none = (type: SourcedType): Located => ({
     kind: "none",
     type,
@@ -360,12 +428,70 @@ export function lookupService({
     noSources: false,
   });
 
-  /** The releases that fit a catalogue number or artist/title (no barcode needed). */
-  async function search(workspaceId: string, query: ReleaseQuery) {
-    const enabled = await enabledSources(workspaceId, "music");
-    if (enabled.length === 0)
-      return { candidates: [], total: 0, outcomes: [] as SourceOutcome[], noSources: true };
-    const found = await searchMusic({ query, enabled, tokens: await tokens(workspaceId), fetch });
+  /**
+   * The releases that fit what was typed, without a barcode: records by catalogue number or
+   * artist / title, films by title (and year) at TMDb, books by title (and author).
+   */
+  async function search(workspaceId: string, query: ReleaseSearchQuery) {
+    const nothing = (noSources: boolean) => ({
+      candidates: [] as ScanCandidate[],
+      total: 0,
+      outcomes: [] as SourceOutcome[],
+      noSources,
+    });
+    const enabled = await enabledSources(workspaceId, query.type);
+    if (enabled.length === 0) return nothing(true);
+
+    if (query.type === "film") {
+      const token = (await tokens(workspaceId)).tmdb;
+      if (!token) return nothing(true);
+      const found = await searchTmdb({ title: query.title, year: query.year, token, fetch });
+      await record(workspaceId, [found.outcome]);
+      return {
+        candidates: found.hits.map(
+          (hit): ScanCandidate => ({
+            type: "film",
+            ids: { tmdb: hit.id },
+            values: { ...emptyValues(), title: hit.title, year: hit.year },
+            coverUrl: hit.thumbnailUrl,
+            ...(hit.originalTitle !== hit.title && { originalTitle: hit.originalTitle }),
+          }),
+        ),
+        total: found.hits.length,
+        outcomes: [found.outcome],
+        noSources: false,
+      };
+    }
+
+    if (query.type === "book") {
+      const found = await searchBooks({
+        query: { title: query.title, author: query.author },
+        enabled,
+        fetch,
+      });
+      await record(workspaceId, found.outcomes);
+      return {
+        candidates: found.candidates.map(
+          (hit): ScanCandidate => ({
+            type: "book",
+            ids: hit.ids,
+            values: hit.values,
+            coverUrl: hit.coverUrl,
+            isbn: hit.isbn,
+          }),
+        ),
+        total: found.total,
+        outcomes: found.outcomes,
+        noSources: false,
+      };
+    }
+
+    const found = await searchMusic({
+      query: { catalogueNumber: query.catalogueNumber, text: query.text } as ReleaseQuery,
+      enabled,
+      tokens: await tokens(workspaceId),
+      fetch,
+    });
     await record(workspaceId, found.outcomes);
     return {
       candidates: found.candidates.map(toScanCandidate),
@@ -379,7 +505,10 @@ export function lookupService({
    * Marks the candidates whose release ID is already in a snapshot of this collection, with the
    * edition it belongs to ("Noch ein Exemplar" instead of a new edition).
    */
-  async function markOwned<T extends { ids: ReleaseIds }>(workspaceId: string, candidates: T[]) {
+  async function markOwned<T extends { ids: ReleaseIds; isbn?: string | null | undefined }>(
+    workspaceId: string,
+    candidates: T[],
+  ) {
     if (candidates.length === 0) return candidates.map((c) => ({ ...c, owned: null }));
     const rows = await db
       .select({
@@ -390,13 +519,24 @@ export function lookupService({
       .from(editionSnapshots)
       .innerJoin(editions, eq(editions.id, editionSnapshots.editionId))
       .where(eq(editions.workspaceId, workspaceId));
+    const isbns = candidates.flatMap((candidate) => (candidate.isbn ? [candidate.isbn] : []));
+    const byBarcode =
+      isbns.length === 0
+        ? []
+        : await db
+            .select({ editionId: editions.id, title: editions.title, barcode: editions.barcode })
+            .from(editions)
+            .where(and(eq(editions.workspaceId, workspaceId), inArray(editions.barcode, isbns)));
     return candidates.map((candidate) => {
-      const owned = rows.find((row) =>
-        // TMDb's ID names the film, not this release: it doesn't make a candidate "owned".
-        Object.entries(candidate.ids).some(
-          ([source, id]) => source !== "tmdb" && row.releaseIds[source] === id,
-        ),
-      );
+      const owned =
+        // An ISBN names the edition, like a source's own ID (TMDb's ID names the film, not this
+        // release: it doesn't make a candidate "owned").
+        byBarcode.find((row) => row.barcode === candidate.isbn) ??
+        rows.find((row) =>
+          Object.entries(candidate.ids).some(
+            ([source, id]) => source !== "tmdb" && row.releaseIds[source] === id,
+          ),
+        );
       return {
         ...candidate,
         owned: owned ? { editionId: owned.editionId, title: owned.title } : null,

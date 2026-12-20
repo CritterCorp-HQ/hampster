@@ -469,3 +469,49 @@ export function sameRelease(a: SourceValues, b: SourceValues): boolean {
     fold(a.publisher ?? "") === fold(b.publisher ?? "")
   );
 }
+
+// --- Search by title ---------------------------------------------------------------------------------
+
+/** A book a title search found at one source; hits with the same ISBN are one candidate. */
+export interface BookHit {
+  /** The source's own ID of the edition (DNB IDN, Open Library edition key, Google Books volume ID). */
+  ids: ReleaseIds;
+  values: SourceValues;
+  /** The ISBN-13, if the hit has one. */
+  isbn: string | null;
+  coverUrl: string | null;
+}
+
+/**
+ * The hits of the book sources as one list: in the sources' priority, within a source in its own
+ * order. Hits with the same ISBN become one candidate that collects the IDs and fills the gaps of
+ * the first; hits without ISBN stand alone. The list is cut at `limit`.
+ */
+export function mergeBookHits(
+  hitsBySource: Partial<Record<SourceId, readonly BookHit[]>>,
+  limit = MAX_SEARCH_CANDIDATES,
+): { candidates: BookHit[]; total: number } {
+  const german = Object.values(hitsBySource).some((hits) =>
+    hits?.some((hit) => hit.values.language === "de"),
+  );
+  const merged: BookHit[] = [];
+  const byIsbn = new Map<string, BookHit>();
+  for (const id of sourcePriority(german)) {
+    for (const hit of hitsBySource[id] ?? []) {
+      const same = hit.isbn ? byIsbn.get(hit.isbn) : undefined;
+      if (!same) {
+        const copy = { ...hit, ids: { ...hit.ids }, values: { ...hit.values } };
+        merged.push(copy);
+        if (hit.isbn) byIsbn.set(hit.isbn, copy);
+        continue;
+      }
+      same.ids = { ...hit.ids, ...same.ids };
+      same.coverUrl ??= hit.coverUrl;
+      for (const field of VALUE_FIELDS) {
+        if (isEmpty(same.values[field]) && !isEmpty(hit.values[field]))
+          (same.values as unknown as Record<string, unknown>)[field] = hit.values[field];
+      }
+    }
+  }
+  return { candidates: merged.slice(0, limit), total: merged.length };
+}

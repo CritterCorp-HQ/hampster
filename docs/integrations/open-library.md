@@ -8,3 +8,7 @@ Book data and covers by ISBN ([ADR 0105](../adr/0105-source-snapshot-and-correct
 - **Cover:** `https://covers.openlibrary.org/b/isbn/<ISBN>-L.jpg?default=false` (a 404 instead of a 1×1 pixel placeholder); redirects to `*.archive.org` are followed, hop by hop, within the allowed hosts.
 - **Errors:** HTTP error, timeout or an unparsable response is a failure of this source for this lookup.
 - **Tests:** `integrations/sources.test.ts` against recorded responses in `integrations/fixtures/open-library/`.
+- **Title search (HAM-13):** `GET https://openlibrary.org/search.json?title=<title>&author=<author>&limit=20&fields=…`
+  returns works; each hit's ID is the key of its cover edition (else its first edition), a work
+  without an edition key is left out. A hit is fetched again with `api/books?bibkeys=OLID:<key>`.
+  The cover thumbnail in the list is `covers.openlibrary.org/b/id/<cover_i>-S.jpg`.

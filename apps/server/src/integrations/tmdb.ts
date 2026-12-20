@@ -10,16 +10,21 @@ import { getText, SourceError } from "./types.ts";
 
 const API = "https://api.themoviedb.org/3";
 const IMAGE = "https://image.tmdb.org/t/p/w500";
+const THUMBNAIL = "https://image.tmdb.org/t/p/w185";
 
 export interface TmdbHit {
   id: string;
   title: string;
   originalTitle: string;
   year: number | null;
+  /** A small poster, only for the candidate list. */
+  thumbnailUrl: string | null;
 }
 
 export interface TmdbFilm {
   id: string;
+  /** The German title (what a picked search hit fills; a retail title keeps its own). */
+  title: string;
   /** What TMDb adds to the retail title: director, running time, FSK, year. */
   values: Partial<SourceValues>;
   posterUrl: string | null;
@@ -61,6 +66,7 @@ export function parseSearch(body: string): TmdbHit[] {
             title: movie.title,
             originalTitle: movie.original_title ?? movie.title,
             year: yearOf(movie.release_date),
+            thumbnailUrl: movie.poster_path ? `${THUMBNAIL}${movie.poster_path}` : null,
           },
         ]
       : [],
@@ -87,6 +93,7 @@ export function parseMovie(body: string): TmdbFilm | null {
   values.year = yearOf(physical?.release_date) ?? yearOf(movie.release_date);
   return {
     id: String(movie.id),
+    title: movie.title ?? "",
     values,
     posterUrl: movie.poster_path ? `${IMAGE}${movie.poster_path}` : null,
   };
@@ -117,8 +124,10 @@ export const tmdb = {
   id: "tmdb" as const,
   /** TMDb's posters, nowhere else. */
   coverHosts: ["image.tmdb.org"],
-  async search(title: string, context: MusicContext): Promise<TmdbHit[]> {
-    return parseSearch(await get("/search/movie", { query: title }, context));
+  async search(title: string, context: MusicContext, year?: number): Promise<TmdbHit[]> {
+    const params: Record<string, string> = { query: title };
+    if (year) params.year = String(year);
+    return parseSearch(await get("/search/movie", params, context));
   },
   async byId(id: string, context: MusicContext): Promise<TmdbFilm | null> {
     if (!/^\d{1,10}$/.test(id)) return null;

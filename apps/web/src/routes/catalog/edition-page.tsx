@@ -56,9 +56,30 @@ import {
   validateEdition,
 } from "./edition-form.tsx";
 import { RefreshButton } from "./refresh-dialog.tsx";
+import type { SearchPrefill } from "./release-search.tsx";
 import { Tag } from "./tag.tsx";
 import { draftFromWish, type WishDraft, WishFields, wishFromDraft } from "./wish-form.tsx";
 import { PriorityBadge } from "./wishlist-page.tsx";
+
+/** What the refresh's search starts with for a medium that has no barcode and no stored IDs. */
+function searchPrefill(edition: EditionDetail): SearchPrefill {
+  const creator = edition.creators[0]?.name;
+  if (edition.type === "film")
+    return {
+      type: "film",
+      title: edition.title,
+      ...(edition.year && { year: String(edition.year) }),
+    };
+  if (edition.type === "book")
+    return { type: "book", title: edition.title, ...(creator && { author: creator }) };
+  return {
+    type: "music",
+    ...(typeof edition.details?.catalogueNumber === "string" && {
+      catalogueNumber: edition.details.catalogueNumber,
+    }),
+    text: [creator, edition.title].filter(Boolean).join(" / "),
+  };
+}
 
 export function EditionPage() {
   const { t } = useTranslation();
@@ -233,18 +254,14 @@ function EditionSection({
                   >
                     {t("edition.edit")}
                   </Button>
-                  {(edition.barcode || edition.type === "music") && (
+                  {(edition.barcode ||
+                    edition.type === "music" ||
+                    edition.type === "film" ||
+                    edition.type === "book") && (
                     <RefreshButton
                       workspaceId={workspaceId}
                       editionId={edition.id}
-                      prefill={{
-                        ...(typeof edition.details?.catalogueNumber === "string" && {
-                          catalogueNumber: edition.details.catalogueNumber,
-                        }),
-                        text: [edition.creators[0]?.name, edition.title]
-                          .filter(Boolean)
-                          .join(" / "),
-                      }}
+                      prefill={searchPrefill(edition)}
                     />
                   )}
                   {!confirmDelete && (

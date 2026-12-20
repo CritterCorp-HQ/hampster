@@ -2,8 +2,22 @@
  * Google Books, volumes API (docs/integrations/google-books.md). Works without a key; the data
  * may be shown with attribution (the edition page names its sources).
  */
-import { cleanTitle, emptyValues, languageCode, naturalName } from "@hampster/core";
-import { type BookSource, getText, SourceError, type SourceResult } from "./types.ts";
+import {
+  type BookHit,
+  cleanTitle,
+  emptyValues,
+  languageCode,
+  MAX_SEARCH_CANDIDATES,
+  naturalName,
+  normalizeBarcode,
+} from "@hampster/core";
+import {
+  type BookQuery,
+  type BookSource,
+  getText,
+  SourceError,
+  type SourceResult,
+} from "./types.ts";
 
 interface Volume {
   id?: string;
@@ -16,17 +30,19 @@ interface Volume {
     pageCount?: number;
     language?: string;
     imageLinks?: { thumbnail?: string; smallThumbnail?: string };
+    industryIdentifiers?: { type?: string; identifier?: string }[];
   };
 }
 
-export function parseGoogleBooks(body: string): SourceResult | null {
-  let data: { items?: Volume[]; error?: { message?: string } };
+function parseJson<T>(body: string): T {
   try {
-    data = JSON.parse(body);
+    return JSON.parse(body);
   } catch {
     throw new SourceError("Invalid response");
   }
-  const volume = data.items?.[0];
+}
+
+function parseVolume(volume: Volume | undefined): SourceResult | null {
   const info = volume?.volumeInfo;
   if (!volume || !info) return null;
 
@@ -53,7 +69,40 @@ export function parseGoogleBooks(body: string): SourceResult | null {
           .replace(/zoom=\d/, "zoom=2"),
       ]
     : [];
-  return { values, coverUrls, raw: body };
+  return { values, coverUrls, raw: "" };
+}
+
+export function parseGoogleBooks(body: string): SourceResult | null {
+  const data = parseJson<{ items?: Volume[] }>(body);
+  const result = parseVolume(data.items?.[0]);
+  return result && { ...result, raw: body };
+}
+
+/** One volume by its ID (the response is the volume itself, not a list). */
+export function parseGoogleVolume(body: string): SourceResult | null {
+  const result = parseVolume(parseJson<Volume>(body));
+  return result && { ...result, raw: body };
+}
+
+/** The volumes of a title search (HAM-13); `ids["google-books"]` is the volume ID. */
+export function parseGoogleSearch(body: string): BookHit[] {
+  const data = parseJson<{ items?: Volume[] }>(body);
+  return (data.items ?? []).flatMap((volume) => {
+    const result = parseVolume(volume);
+    if (!volume.id || !result?.values.title) return [];
+    const isbn =
+      (volume.volumeInfo?.industryIdentifiers ?? [])
+        .map((identifier) => normalizeBarcode(identifier.identifier ?? ""))
+        .find((code) => code?.startsWith("97")) ?? null;
+    return [
+      {
+        ids: { "google-books": volume.id },
+        values: result.values,
+        isbn,
+        coverUrl: result.coverUrls[0] ?? null,
+      },
+    ];
+  });
 }
 
 export const googleBooks: BookSource = {
@@ -67,5 +116,33 @@ export const googleBooks: BookSource = {
       "application/json",
     );
     return parseGoogleBooks(body);
+  },
+  async search(query: BookQuery, context) {
+    const q = [`intitle:${query.title}`, query.author && `inauthor:${query.author}`]
+      .filter(Boolean)
+      .join(" ");
+    const params = new URLSearchParams({ q, maxResults: String(MAX_SEARCH_CANDIDATES) });
+    return parseGoogleSearch(
+      await getText(
+        `https://www.googleapis.com/books/v1/volumes?${params}`,
+        context,
+        "application/json",
+      ),
+    );
+  },
+  async lookupById(id, context) {
+    if (!/^[\w-]{1,30}$/.test(id)) return null;
+    try {
+      return parseGoogleVolume(
+        await getText(
+          `https://www.googleapis.com/books/v1/volumes/${id}`,
+          context,
+          "application/json",
+        ),
+      );
+    } catch (error) {
+      if (error instanceof SourceError && error.message.startsWith("404")) return null;
+      throw error;
+    }
   },
 };

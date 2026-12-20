@@ -1,10 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { isAllowedCoverUrl } from "./covers.ts";
-import { bindingOf, parseDnb } from "./dnb.ts";
-import { parseGoogleBooks } from "./google-books.ts";
+import { bindingOf, parseDnb, parseDnbSearch } from "./dnb.ts";
+import { parseGoogleBooks, parseGoogleSearch, parseGoogleVolume } from "./google-books.ts";
 import { barcodeQuery, parseRelease, parseSearch } from "./musicbrainz.ts";
-import { parseOpenLibrary } from "./open-library.ts";
+import {
+  parseOpenLibrary,
+  parseOpenLibraryEdition,
+  parseOpenLibrarySearch,
+} from "./open-library.ts";
 import { SourceError } from "./types.ts";
 
 const fixture = (path: string) =>
@@ -143,5 +147,46 @@ describe("MusicBrainz", () => {
   it("also searches the UPC-A form of an EAN with a leading zero", () => {
     expect(barcodeQuery("0946382416216")).toBe("barcode:(0946382416216 OR 946382416216)");
     expect(barcodeQuery("6025479247712")).toBe("barcode:6025479247712");
+  });
+});
+
+describe("title search (HAM-13)", () => {
+  it("reads the DNB records with their number, ISBN-13 and binding", () => {
+    const hits = parseDnbSearch(fixture("dnb/search-ring.xml"));
+    expect(hits.map((hit) => [hit.ids.dnb, hit.isbn, hit.values.format])).toEqual([
+      ["1022340093", "9783608939811", "softcover"],
+      ["450000001", null, null],
+    ]);
+    expect(hits[0]?.values).toMatchObject({ title: "Der Herr der Ringe", year: 2012, pages: 608 });
+    expect(parseDnbSearch(fixture("dnb/not-found.xml"))).toEqual([]);
+    expect(() => parseDnbSearch("<diagnostic/>")).toThrow(SourceError);
+  });
+
+  it("reads Open Library's works by an edition key, and drops hits without one", () => {
+    const hits = parseOpenLibrarySearch(fixture("open-library/search-ring.json"));
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({
+      ids: { "open-library": "OL7353617M" },
+      isbn: "9780618640157",
+      values: { title: "The Lord of the Rings", year: 1954, pages: 1178, language: "en" },
+      coverUrl: "https://covers.openlibrary.org/b/id/8474-S.jpg",
+    });
+    expect(
+      parseOpenLibraryEdition(fixture("open-library/edition-OL7353617M.json"), "OL7353617M")
+        ?.values,
+    ).toMatchObject({ title: "The Lord of the Rings", format: "hardcover" });
+  });
+
+  it("reads Google's volumes with their ID and ISBN-13, and a single volume", () => {
+    const hits = parseGoogleSearch(fixture("google-books/search-ring.json"));
+    expect(hits.map((hit) => [hit.ids["google-books"], hit.isbn])).toEqual([
+      ["gbRing1", "9783608939811"],
+      ["gbRing2", null],
+    ]);
+    expect(hits[0]?.coverUrl).toBe("https://books.google.com/books/content?id=gbRing1&zoom=2");
+    expect(parseGoogleVolume(fixture("google-books/volume-gbRing2.json"))?.values).toMatchObject({
+      title: "Der Herr der Ringe (Sammelband)",
+      pages: 1200,
+    });
   });
 });

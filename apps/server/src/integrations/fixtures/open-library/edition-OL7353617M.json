@@ -1,0 +1,21 @@
+{
+  "OLID:OL7353617M": {
+    "details": {
+      "title": "The Lord of the Rings",
+      "authors": [
+        {
+          "name": "J. R. R. Tolkien"
+        }
+      ],
+      "publishers": ["Allen & Unwin"],
+      "publish_date": "1954",
+      "number_of_pages": 1178,
+      "physical_format": "Hardcover",
+      "languages": [
+        {
+          "key": "/languages/eng"
+        }
+      ]
+    }
+  }
+}
