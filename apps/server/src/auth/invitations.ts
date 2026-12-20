@@ -31,6 +31,15 @@ export async function findOpenInvitation(db: Pick<Database, "select">, token: st
     .from(invitations)
     .innerJoin(workspaces, eq(workspaces.id, invitations.workspaceId))
     .innerJoin(users, eq(users.id, invitations.createdBy))
+    // Also reject outstanding links from before transactional revocation was introduced.
+    .innerJoin(
+      workspaceMembers,
+      and(
+        eq(workspaceMembers.workspaceId, invitations.workspaceId),
+        eq(workspaceMembers.userId, invitations.createdBy),
+        eq(workspaceMembers.role, "owner"),
+      ),
+    )
     .where(
       and(
         eq(invitations.tokenHash, hashToken(token)),

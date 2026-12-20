@@ -48,8 +48,7 @@ export function MembersPage() {
   });
   const refreshMembers = async () => {
     await queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "invitations"] });
-    return;
-    queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "members"] });
+    await queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "members"] });
   };
   const changeRole = useMutation({
     mutationFn: async ({ userId, role }: { userId: string; role: Role }) => {
