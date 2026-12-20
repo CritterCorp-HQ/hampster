@@ -35,6 +35,7 @@ export function MembersPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const isOwner = workspace?.role === "owner";
+  const pending = useInvitations(workspaceId, isOwner);
   const myId = me.data?.user.id;
 
   const members = useQuery({
@@ -45,9 +46,11 @@ export function MembersPage() {
       return res.json();
     },
   });
-  const refreshMembers = () =>
+  const refreshMembers = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "invitations"] });
+    return;
     queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "members"] });
-
+  };
   const changeRole = useMutation({
     mutationFn: async ({ userId, role }: { userId: string; role: Role }) => {
       const res = await api.workspaces[":workspaceId"].members[":userId"].$patch({
@@ -101,6 +104,9 @@ export function MembersPage() {
           <Table.Tbody>
             {members.data?.map((member) => {
               const isMe = member.userId === myId;
+              const count = pending.data?.filter((i) => i.createdBy === member.userId).length ?? 0;
+              const confirmWithdrawal = () =>
+                count === 0 || window.confirm(t("members.withdraw", { count }));
               return (
                 <Table.Tr key={member.userId}>
                   <Table.Td>
@@ -122,7 +128,9 @@ export function MembersPage() {
                         data={ROLES.map((r) => ({ value: r, label: t(`roles.${r}`) }))}
                         value={member.role}
                         onChange={(role) =>
-                          role && changeRole.mutate({ userId: member.userId, role: role as Role })
+                          role &&
+                          (role === "owner" || member.role !== "owner" || confirmWithdrawal()) &&
+                          changeRole.mutate({ userId: member.userId, role: role as Role })
                         }
                       />
                     ) : (
@@ -138,7 +146,7 @@ export function MembersPage() {
                           loading={
                             removeMember.isPending && removeMember.variables === member.userId
                           }
-                          onClick={() => removeMember.mutate(member.userId)}
+                          onClick={() => confirmWithdrawal() && removeMember.mutate(member.userId)}
                         >
                           <IconTrash size={16} />
                         </ActionIcon>
@@ -165,14 +173,7 @@ function Invitations({ workspaceId }: { workspaceId: string }) {
   const [email, setEmail] = useState("");
 
   const key = ["workspaces", workspaceId, "invitations"];
-  const pending = useQuery({
-    queryKey: key,
-    queryFn: async () => {
-      const res = await api.workspaces[":workspaceId"].invitations.$get({ param: { workspaceId } });
-      if (!res.ok) throw new Error(t("members.failed"));
-      return res.json();
-    },
-  });
+  const pending = useInvitations(workspaceId, true);
   const create = useMutation({
     mutationFn: async () => {
       const res = await api.workspaces[":workspaceId"].invitations.$post({
@@ -302,4 +303,17 @@ function Invitations({ workspaceId }: { workspaceId: string }) {
       </Stack>
     </Card>
   );
+}
+
+function useInvitations(workspaceId: string, enabled: boolean) {
+  const { t } = useTranslation();
+  return useQuery({
+    enabled,
+    queryKey: ["workspaces", workspaceId, "invitations"],
+    queryFn: async () => {
+      const res = await api.workspaces[":workspaceId"].invitations.$get({ param: { workspaceId } });
+      if (!res.ok) throw new Error(t("members.failed"));
+      return res.json();
+    },
+  });
 }

@@ -4,6 +4,8 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { APIError } from "better-auth/api";
 import { count, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import { type Auth, withInvitation } from "./auth/auth.ts";
 import { acceptInvitation, findOpenInvitation } from "./auth/invitations.ts";
@@ -111,9 +113,9 @@ export function createApi({
       .get("/health", async (c) => {
         try {
           await db.execute(sql`select 1`);
-          return c.json({ status: "ok" as const, version });
+          return c.json({ status: "ok" as const });
         } catch {
-          return c.json({ status: "degraded" as const, version }, 503);
+          return c.json({ status: "degraded" as const }, 503);
         }
       })
       // better-auth: /api/auth/sign-in/email, /sign-out, /get-session, …
@@ -219,7 +221,27 @@ export function createApi({
 
 export function createApp(deps: AppDeps) {
   const app = new Hono()
-    // Before everything under /api, better-auth's routes included (ADR 0026).
+    .use(
+      "*",
+      secureHeaders({
+        contentSecurityPolicy: {
+          defaultSrc: ["'self'"],
+          baseUri: ["'none'"],
+          objectSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", "data:", "blob:"],
+        },
+        xFrameOptions: "DENY",
+        referrerPolicy: "no-referrer",
+        crossOriginOpenerPolicy: "same-origin",
+      }),
+    )
+    .use(
+      "/api/*",
+      bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: "too_large" }, 413) }),
+    )
     .use("/api/*", csrfMiddleware({ appUrl: deps.appUrl, log: deps.log }))
     .route("/api", createApi(deps))
     .all("/api/*", (c) => c.json({ error: "not_found" }, 404));

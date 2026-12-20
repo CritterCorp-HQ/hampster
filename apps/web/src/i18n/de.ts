@@ -313,6 +313,7 @@ export const de = {
     you: "du",
     remove: "Entfernen",
     leave: "Sammlung verlassen",
+    withdraw: "Damit werden {{count}} offene Einladungen dieser Person zurückgezogen. Fortfahren?",
     lastOwner: "Eine Sammlung braucht mindestens einen Besitzer.",
     failed: "Das hat nicht geklappt.",
     invitations: "Einladungen",

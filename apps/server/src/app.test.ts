@@ -15,9 +15,28 @@ describe("app", () => {
     );
     const res = await app.request("/api/health");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ status: "ok", version: "1.2.3" });
+    expect(await res.json()).toEqual({ status: "ok" });
   });
 
+  it.each(["/api/auth/sign-in/email", "/api/invitations/x/sign-up"])(
+    "limits %s before parsing",
+    async (path) => {
+      const { app } = createTestApp(fakeDb(async () => []));
+      for (const headers of [new Headers(), new Headers({ "content-length": "65537" })]) {
+        const res = await app.request(path, { method: "POST", headers, body: "x".repeat(65537) });
+        expect(res.status).toBe(413);
+        expect(await res.json()).toEqual({ error: "too_large" });
+      }
+    },
+  );
+  it.each(["/invite/token", "/api/health"])("protects %s", async (path) => {
+    const { app } = createTestApp(fakeDb(async () => []));
+    const { headers } = await app.request(path);
+    expect(headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    expect(headers.get("referrer-policy")).toBe("no-referrer");
+    expect(headers.get("x-content-type-options")).toBe("nosniff");
+    expect(headers.get("cross-origin-opener-policy")).toBe("same-origin");
+  });
   it("reports degraded health when the database is unreachable", async () => {
     const { app } = createTestApp(fakeDb(() => Promise.reject(new Error("ECONNREFUSED"))));
     expect((await app.request("/api/health")).status).toBe(503);

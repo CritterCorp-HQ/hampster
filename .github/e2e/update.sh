@@ -48,7 +48,7 @@ wait_for() { # wait_for <description> <command>
 
 docker tag hampster:e2e-v1 hampster:e2e
 docker compose up --detach --wait
-api GET /health | grep -q '"version":"e2e-v1"'
+api GET /health | jq -e '. == {"status":"ok"}'
 echo "✓ v1 is running"
 
 # A fresh installation is open for exactly one sign-up: the owner's.
@@ -62,6 +62,7 @@ curl -fsS localhost:3000/api/setup | jq -e '.needed == false' > /dev/null
   localhost:3000/api/auth/sign-up/email)" = 403 ]
 echo "✓ first sign-up created the owner, sign-up is closed"
 
+api GET /admin/system | jq -e '.version == "e2e-v1"'
 # A page on another origin can't change anything, even with the owner's cookie (ADR 0026).
 [ "$(status_of -b "$jar" -X POST -H 'origin: https://evil.example' localhost:3000/api/admin/system/check)" = 403 ]
 [ "$(status_of -b "$jar" -X POST -H 'sec-fetch-site: same-site' localhost:3000/api/admin/system/check)" = 403 ]
@@ -86,7 +87,7 @@ api POST /admin/system/check |
 echo "✓ updater sees v2"
 
 api POST /admin/system/update > /dev/null
-wait_for "app runs v2" "curl -fsS localhost:3000/api/health | grep -q '\"version\":\"e2e-v2\"'"
+wait_for "app runs v2" "curl -fsS -b $jar localhost:3000/api/admin/system | grep -q '\"version\":\"e2e-v2\"'"
 wait_for "update recorded as successful" \
   "curl -fsS -b $jar localhost:3000/api/admin/system | jq -e '.updater.status.lastUpdate.ok == true and .updater.status.state == \"idle\"'"
 
@@ -111,7 +112,7 @@ api_json /admin/system/channel '{"channel":"dev"}' |
 echo "✓ dev channel offers v3"
 
 api POST /admin/system/update > /dev/null
-wait_for "app runs v3" "curl -fsS localhost:3000/api/health | grep -q '\"version\":\"e2e-v3\"'"
+wait_for "app runs v3" "curl -fsS -b $jar localhost:3000/api/admin/system | grep -q '\"version\":\"e2e-v3\"'"
 # The tag that pins this build: sha-<commit>, or the version for a release build.
 pinned="$(jq -r .imageTag "$repo/release-info.json")"
 grep -qx "HAMPSTER_IMAGE=hampster:$pinned" .env
@@ -123,7 +124,7 @@ wait_for "updater replaced itself with v3 and remembers the channel" \
 
 # A plain `docker compose up -d` keeps the pinned version.
 docker compose up --detach --wait
-api GET /health | grep -q '"version":"e2e-v3"'
+api GET /admin/system | grep -q '"version":"e2e-v3"'
 echo "✓ docker compose up keeps v3"
 
 # No update without a valid migration path: a build whose applied migration was edited.
@@ -140,7 +141,7 @@ echo "✓ updater sees the broken migration path"
 api POST /admin/system/update > /dev/null
 wait_for "update refused" \
   "curl -fsS -b $jar localhost:3000/api/admin/system | jq -e '.updater.status.state == \"failed\" and (.updater.status.lastError | test(\"no valid migration path\"))'"
-api GET /health | grep -q '"version":"e2e-v3"'
+api GET /admin/system | grep -q '"version":"e2e-v3"'
 grep -qx "HAMPSTER_IMAGE=hampster:$pinned" .env
 echo "✓ blocked update changed nothing"
 
@@ -167,7 +168,7 @@ echo "$status" | jq -e '.state == "idle" and .available == null and .current.ver
   { echo "✗ unexpected updater status: $status" >&2; exit 1; }
 # The refused image no longer sits under the channel tag, so `docker compose` can't start it.
 [ "$(docker image inspect -f '{{.Id}}' hampster:edge)" = "$v3" ]
-api GET /health | grep -q '"version":"e2e-v3"'
+api GET /admin/system | grep -q '"version":"e2e-v3"'
 grep -qx "HAMPSTER_IMAGE=hampster:$pinned" .env
 echo "✓ refused update changed nothing"
 

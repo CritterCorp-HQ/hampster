@@ -310,6 +310,7 @@ export const en: Translation = {
     you: "you",
     remove: "Remove",
     leave: "Leave collection",
+    withdraw: "This will withdraw {{count}} open invitations from this person. Continue?",
     lastOwner: "A collection needs at least one owner.",
     failed: "That didn't work.",
     invitations: "Invitations",
