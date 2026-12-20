@@ -309,6 +309,7 @@ export const de = {
     you: "du",
     remove: "Entfernen",
     leave: "Arbeitsbereich verlassen",
+    withdraw: "Offene Einladungen dieser Person, die zurückgezogen werden: {{count}}. Fortfahren?",
     lastOwner: "Ein Arbeitsbereich braucht mindestens einen Besitzer.",
     failed: "Das hat nicht geklappt.",
     invitations: "Einladungen",

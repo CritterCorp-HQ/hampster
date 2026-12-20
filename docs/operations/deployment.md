@@ -18,7 +18,7 @@ Built by GitHub Actions ([`ci.yml`](../../.github/workflows/ci.yml)) for `linux/
 | `sha-<commit>` | a specific commit on `main`                              |
 
 Releases are cut by hand ([releasing.md](releasing.md), [ADR 0018](../adr/0018-release-channels.md)).
-The UI and `/api/health` show the running version (`v1.2.3` or `main@<commit>`).
+The authenticated System page shows the running version (`v1.2.3` or `main@<commit>`).
 
 Every image is **signed** by CI ([signed images](#signed-images)); the updater only installs
 signed ones.
@@ -342,7 +342,7 @@ limit and the sessions list shows the proxy's address.
 
 ## Health
 
-- `GET /api/health` → `200 {"status":"ok","version":"…"}` or `503` when the database is
+- `GET /api/health` → `200 {"status":"ok"}` or `503` when the database is
   unreachable.
 - The image has a Docker `HEALTHCHECK` on that endpoint.
 

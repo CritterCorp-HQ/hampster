@@ -306,6 +306,7 @@ export const en: Translation = {
     you: "you",
     remove: "Remove",
     leave: "Leave workspace",
+    withdraw: "Open invitations from this person that will be withdrawn: {{count}}. Continue?",
     lastOwner: "A workspace needs at least one owner.",
     failed: "That didn't work.",
     invitations: "Invitations",

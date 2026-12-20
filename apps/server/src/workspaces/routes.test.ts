@@ -291,3 +291,29 @@ describe("invitations", () => {
     expect(res.status).toBe(201);
   });
 });
+
+it.each(["remove", "leave", "demote"])(
+  "withdraws only the affected owner's invitations on %s",
+  async (action) => {
+    const { owner, workspace, join, userId } = await world();
+    const second = await join("owner", "other@example.com");
+    const base = `/workspaces/${workspace.id}`;
+    async function link(person: TestClient) {
+      const { url } = await json<{ url: string }>(
+        await person.post(base + "/invitations", { role: "owner" }),
+      );
+      return "/invitations/" + url.split("/").pop();
+    }
+    const lost = await link(second),
+      kept = await link(owner);
+    const path = base + "/members/" + (await userId(second));
+    const res =
+      action === "demote"
+        ? await owner.patch(path, { role: "viewer" })
+        : await (action === "leave" ? second : owner).delete(path);
+    expect(res.ok).toBe(true);
+    expect((await second.post(lost + "/accept", {})).status).toBe(404);
+    expect((await owner.get(lost)).status).toBe(404);
+    expect((await owner.get(kept)).status).toBe(200);
+  },
+);
