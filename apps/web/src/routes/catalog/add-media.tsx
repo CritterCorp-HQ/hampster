@@ -31,6 +31,7 @@ import {
   coverFile,
   type LookupResponse,
   type LookupSnapshot,
+  lookupIsbn,
   lookupRelease,
   settingsQuery,
   useCatalogMutations,
@@ -315,6 +316,9 @@ export function AddMediaPage() {
           {searching && (
             <ReleaseSearch
               workspaceId={workspaceId}
+              initial={{
+                type: edition.type === "book" || edition.type === "film" ? edition.type : "music",
+              }}
               pickLabel={t("candidates.pick")}
               ownedLabel={t("edition.addCopyInstead")}
               onPick={async (candidate) => {
@@ -334,7 +338,19 @@ export function AddMediaPage() {
                   });
                   return done(candidate.owned.editionId, candidate.owned.title);
                 }
-                const result = await lookupRelease(workspaceId, null, candidate.ids);
+                // A book with an ISBN goes through the ISBN lookup (all sources, merged; the ISBN
+                // becomes the barcode); anything else is fetched by its source IDs.
+                const result =
+                  candidate.type === "book" && candidate.isbn
+                    ? await lookupIsbn(workspaceId, candidate.isbn)
+                    : await lookupRelease(
+                        workspaceId,
+                        null,
+                        candidate.ids,
+                        candidate.type === "book" || candidate.type === "film"
+                          ? candidate.type
+                          : "music",
+                      );
                 setSearching(false);
                 onLookup(result);
               }}

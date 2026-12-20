@@ -17,3 +17,8 @@ Responses of the three sources, as the integrations' tests replay them (no netwo
   (`4011222330048`: a CD, `…55`: a concert DVD that MusicBrainz knows too).
 - `tmdb/*.json`: hand-written in the documented format (search, `movie/<id>.json` with credits and
   German release dates); `Dune` has two exact title matches (1984 and 2021), `Stan & Ollie` one.
+- Title search (HAM-13, HAM-14), all hand-written: `dnb/search-ring.xml` (two records, one with
+  ISBN `9783608939811` that Google Books knows too, one without) and `dnb/idn-450000001.xml` (that
+  one by its DNB number), `open-library/search-ring.json` (one edition, one doc without an edition
+  key) and `open-library/edition-OL7353617M.json`, `google-books/search-ring.json` (two volumes)
+  and `google-books/volume-gbRing2.json`. The film search reuses `tmdb/search-dune.json`.

@@ -10,3 +10,6 @@ Code: `apps/server/src/integrations/dnb.ts`.
 - **Cover:** `https://portal.dnb.de/opac/mvb/cover?isbn=…`, only from `portal.dnb.de`.
 - **Errors:** a response with a diagnostic, an HTTP error or a timeout (5 s) is a failure of this source for this lookup; it is shown in the source's status.
 - **Tests:** `integrations/sources.test.ts` against recorded responses in `integrations/fixtures/dnb/`.
+- **Title search (HAM-13):** `query=tit="<title>"` (and ` and per="<author>"`) with
+  `maximumRecords=20`; each record's DNB number (001) is its ID, its ISBN-13 and binding come from
+  the first 020 with an ISBN-13. A hit is fetched again with `query=idn=<number>`.

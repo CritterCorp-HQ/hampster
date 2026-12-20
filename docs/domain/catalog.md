@@ -78,18 +78,40 @@ HAM-2, for books by ISBN; the decisions are in
   [Discogs](../integrations/discogs.md)): MusicBrainz wins per field, Discogs fills gaps. The
   token is checked when saved (`PUT …/data-sources/:source/credentials`, `DELETE` removes it) and
   never returned, only masked.
-- **Search without barcode (HAM-5):** for records "Medium hinzufügen" has the link "Ohne Barcode
-  suchen" with the fields "Katalognummer" and "Künstler / Titel" (at least one). It asks
-  MusicBrainz and, with a token, Discogs and lists at most 20 candidates, one per release (a
-  Discogs hit that is the same release as a MusicBrainz one adds its ID to it). Picking one fills
-  the form, including a snapshot with the release IDs and without a barcode
-  (`POST …/lookup/search`, `POST …/lookup/release` with an optional `code`). The capture screen
-  stays barcode-only. In every candidate list a release whose ID is in a snapshot of this
-  collection is marked; "Medium hinzufügen" and the queue then offer "Noch ein Exemplar" instead
-  of a new edition. Release IDs are not unique; the barcode stays unique.
-- **Enriching records by hand:** "Daten aktualisieren" also works for records without barcode and
-  snapshot: it opens the search, prefilled with artist / title and catalogue number, and picking
-  a candidate leads to the usual comparison dialog (ADR 0105).
+- **Search without barcode (HAM-5, HAM-14, HAM-13):** "Medium hinzufügen" has one link "Ohne
+  Barcode suchen" for all types. The panel has a type switch (Musik / Buch / Film), preset to the
+  form's type, with the fields of that type, and lists at most 20 candidates
+  (`POST …/lookup/search` with `type`; `POST …/lookup/release` with `type` and an optional `code`).
+  Picking one fills the form, including a snapshot with the sources' IDs and, unless it has an ISBN,
+  without a barcode. The capture screen stays barcode-only. In every candidate list a release
+  whose ID is in a snapshot of this collection (or, for books, whose ISBN is a barcode) is marked;
+  "Medium hinzufügen" and the queue then offer "Noch ein Exemplar" instead of a new edition.
+  Release IDs are not unique; the barcode stays unique.
+  - **Musik:** "Katalognummer" and "Künstler / Titel" (at least one). Asks MusicBrainz and, with a
+    token, Discogs; one candidate per release (a Discogs hit that is the same release as a
+    MusicBrainz one adds its ID to it).
+  - **Film (HAM-14):** "Titel" (required) and "Jahr" (optional) go to TMDb's `search/movie`
+    unfiltered; each candidate has a poster thumbnail, title, original title (if different) and
+    year, no director (it would need a request per hit). Picking fetches the film by its TMDb ID and
+    fills German title, director, running time, FSK and year by the rules of HAM-4; format, discs
+    and edition name stay empty, the original title isn't filled, and the poster is not taken over
+    as a cover (HAM-29). The snapshot keeps the TMDb ID and no barcode. A TMDb ID names the film,
+    so it never marks a candidate as owned. Without a TMDb key the panel says so (owners get a link
+    to "Datenquellen").
+  - **Buch (HAM-13):** "Titel" (required) and "Autor" (optional) go to DNB (SRU `tit`/`per`), Open
+    Library (`search.json`) and Google Books (`intitle:`/`inauthor:`) in parallel, as far as they
+    are switched on. One merged list: hits with the same ISBN-13 are one candidate that collects
+    all their sources' IDs, hits without ISBN stand alone; order by the sources' priority, within
+    a source by its relevance. A candidate shows title, author, year, publisher, binding, pages,
+    ISBN, the sources and a cover thumbnail. Picking one **with** ISBN runs the normal ISBN lookup
+    (the ISBN becomes the barcode, an ISBN already in the collection offers "Noch ein Exemplar");
+    **without** ISBN the edition is fetched by its source IDs (DNB number, Open Library edition
+    key, Google Books volume ID), which the snapshot keeps in `releaseIds`. No cover is taken over.
+- **Enriching media by hand:** "Daten aktualisieren" also works for media without barcode and
+  stored IDs: it opens the search, prefilled (records: artist / title and catalogue number; films:
+  title and year; books: title and author), and picking a candidate leads to the usual comparison
+  dialog (ADR 0105). A book without ISBN but with stored IDs asks each source by its ID and merges
+  by priority; a film with a TMDb ID asks TMDb by it.
 - **Films (HAM-4):** an EAN that is no ISBN is also asked at
   [UPCitemdb](../integrations/upcitemdb.md), whose retail title is cleaned into title, format
   (DVD, Blu-ray, 4K), discs and edition name ([ADR 0109](../adr/0109-film-data-from-a-barcode-api-and-tmdb.md));

@@ -1,0 +1,34 @@
+{
+  "totalItems": 2,
+  "items": [
+    {
+      "id": "gbRing1",
+      "volumeInfo": {
+        "title": "Der Herr der Ringe",
+        "authors": ["J. R. R. Tolkien"],
+        "publisher": "Klett-Cotta",
+        "publishedDate": "2012-05-14",
+        "pageCount": 608,
+        "language": "de",
+        "industryIdentifiers": [
+          {
+            "type": "ISBN_13",
+            "identifier": "9783608939811"
+          }
+        ],
+        "imageLinks": {
+          "thumbnail": "http://books.google.com/books/content?id=gbRing1&zoom=1"
+        }
+      }
+    },
+    {
+      "id": "gbRing2",
+      "volumeInfo": {
+        "title": "Der Herr der Ringe (Sammelband)",
+        "authors": ["J. R. R. Tolkien"],
+        "publishedDate": "1980",
+        "language": "de"
+      }
+    }
+  ]
+}

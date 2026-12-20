@@ -241,7 +241,7 @@ export async function lookupRelease(
   workspaceId: string,
   code: string | null,
   releaseIds: Record<string, string>,
-  type: "music" | "film" = "music",
+  type: "music" | "film" | "book" = "music",
 ) {
   const res = await api.workspaces[":workspaceId"].lookup.release.$post({
     param: { workspaceId },
@@ -251,11 +251,14 @@ export async function lookupRelease(
   return res.json();
 }
 
-/** Releases by catalogue number or artist / title, without a barcode (HAM-5). */
-export async function searchReleases(
-  workspaceId: string,
-  query: { catalogueNumber?: string; text?: string },
-) {
+/** What "Ohne Barcode suchen" asks, by type (HAM-5, HAM-14, HAM-13). */
+export type ReleaseSearchQuery =
+  | { type: "music"; catalogueNumber?: string; text?: string }
+  | { type: "film"; title: string; year?: number }
+  | { type: "book"; title: string; author?: string };
+
+/** Releases without a barcode: records by catalogue number or artist / title, films and books by title. */
+export async function searchReleases(workspaceId: string, query: ReleaseSearchQuery) {
   const res = await api.workspaces[":workspaceId"].lookup.search.$post({
     param: { workspaceId },
     json: query,

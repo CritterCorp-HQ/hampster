@@ -37,6 +37,10 @@ export async function createFakeSources() {
     /** `"429"` / `"timeout"`: that source fails. */
     behaviour: {} as Partial<Record<SourceName, "429" | "timeout">>,
     requests: [] as string[],
+    /** What the title searches of the book sources were asked (HAM-13). */
+    queries: [] as string[],
+    /** The `year` of every TMDb search (HAM-14). */
+    tmdbYears: [] as string[],
     /** The `api_key` of every TMDb request. */
     tmdbKeys: [] as string[],
     /** The `Authorization` header of every Discogs request. */
@@ -54,13 +58,54 @@ export async function createFakeSources() {
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const u = new URL(String(input instanceof Request ? input.url : input));
     state.requests.push(u.host);
-    if (u.host === "services.dnb.de")
+    if (u.host === "services.dnb.de") {
+      const query = u.searchParams.get("query") ?? "";
+      state.queries.push(query);
+      // The title search and the lookup by DNB number (HAM-13) have their own fixtures.
+      if (query.startsWith("tit="))
+        return serve(
+          "dnb",
+          /herr der ringe/i.test(query) ? "search-ring" : "none",
+          "xml",
+          "not-found.xml",
+        );
+      if (query.startsWith("idn="))
+        return serve("dnb", `idn-${query.replace("idn=", "")}`, "xml", "not-found.xml");
+      return serve("dnb", query.replace("num=", ""), "xml", "not-found.xml");
+    }
+    if (u.host === "openlibrary.org" && u.pathname === "/search.json") {
+      state.queries.push(u.searchParams.get("title") ?? "");
       return serve(
-        "dnb",
-        u.searchParams.get("query")?.replace("num=", "") ?? "",
-        "xml",
-        "not-found.xml",
+        "open-library",
+        /ring/i.test(u.searchParams.get("title") ?? "") ? "search-ring" : "none",
+        "json",
+        "not-found.json",
       );
+    }
+    if (u.host === "openlibrary.org" && u.searchParams.get("bibkeys")?.startsWith("OLID:"))
+      return serve(
+        "open-library",
+        `edition-${u.searchParams.get("bibkeys")?.replace("OLID:", "")}`,
+        "json",
+        "not-found.json",
+      );
+    if (u.host === "www.googleapis.com" && u.pathname.startsWith("/books/v1/volumes/"))
+      return serve(
+        "google-books",
+        `volume-${u.pathname.split("/").pop()}`,
+        "json",
+        "not-found.json",
+      );
+    if (u.host === "www.googleapis.com" && u.searchParams.get("q")?.startsWith("intitle:")) {
+      const q = u.searchParams.get("q") ?? "";
+      state.queries.push(q);
+      return serve(
+        "google-books",
+        /ringe/i.test(q) ? "search-ring" : "none",
+        "json",
+        "not-found.json",
+      );
+    }
     if (u.host === "openlibrary.org")
       return serve(
         "open-library",
@@ -120,6 +165,7 @@ export async function createFakeSources() {
         return new Response(body ?? "{}", { status: body ? 200 : 404 });
       }
       const query = (u.searchParams.get("query") ?? "").toLowerCase();
+      if (u.pathname === "/3/search/movie") state.tmdbYears.push(u.searchParams.get("year") ?? "");
       return new Response(
         fixture(
           query.startsWith("stan")

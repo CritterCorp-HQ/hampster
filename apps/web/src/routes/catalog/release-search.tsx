@@ -1,16 +1,44 @@
 /**
- * "Ohne Barcode suchen": finds releases by catalogue number or artist / title and lists them as
- * candidates (HAM-5). Used by "Medium hinzufügen" and by the refresh of records without a barcode.
+ * "Ohne Barcode suchen": finds releases without a barcode and lists them as candidates: records by
+ * catalogue number or artist / title (HAM-5), films by title and year (HAM-14), books by title
+ * and author (HAM-13). Used by "Medium hinzufügen" and by the refresh of media without a barcode.
  */
-import { Alert, Button, Group, Loader, Stack, Text, TextInput } from "@mantine/core";
+import {
+  Alert,
+  Anchor,
+  Button,
+  Group,
+  Loader,
+  NumberInput,
+  SegmentedControl,
+  Stack,
+  Text,
+  TextInput,
+} from "@mantine/core";
 import { IconAlertTriangle, IconSearch } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import noResults from "../../assets/illustrations/no-results.png";
 import { Scene } from "../../scene.tsx";
+import { useCurrentWorkspace } from "../workspaces.tsx";
 import { CandidateList, type CandidateView } from "./candidate-list.tsx";
-import { searchReleases } from "./catalog-api.ts";
+import { type ReleaseSearchQuery, searchReleases } from "./catalog-api.ts";
+
+export type SearchType = ReleaseSearchQuery["type"];
+
+/** What the search starts with: the fields of every type, the type itself. */
+export interface SearchPrefill {
+  type?: SearchType;
+  catalogueNumber?: string;
+  text?: string;
+  title?: string;
+  year?: string;
+  author?: string;
+}
+
+export type SearchCandidate = CandidateView & { ids: Record<string, string> };
 
 export function ReleaseSearch({
   workspaceId,
@@ -21,54 +49,130 @@ export function ReleaseSearch({
   ownedLabel,
 }: {
   workspaceId: string;
-  initial?: { catalogueNumber?: string; text?: string };
+  initial?: SearchPrefill;
   /** Gets the picked candidate (its IDs and, if the collection has it, the edition). */
-  onPick: (candidate: CandidateView & { ids: Record<string, string> }) => void;
+  onPick: (candidate: SearchCandidate & { type?: string | undefined }) => void;
   pending?: number | null;
   pickLabel: string;
   ownedLabel?: string;
 }) {
   const { t } = useTranslation();
+  const workspace = useCurrentWorkspace();
+  const [type, setType] = useState<SearchType>(initial?.type ?? "music");
   const [catalogueNumber, setCatalogueNumber] = useState(initial?.catalogueNumber ?? "");
   const [text, setText] = useState(initial?.text ?? "");
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [year, setYear] = useState(initial?.year ?? "");
+  const [author, setAuthor] = useState(initial?.author ?? "");
   const [submitted, setSubmitted] = useState(false);
+
+  /** What the fields of the chosen type say, or null while a required one is empty. */
+  const query = (): ReleaseSearchQuery | null => {
+    if (type === "music")
+      return catalogueNumber.trim() || text.trim()
+        ? {
+            type,
+            ...(catalogueNumber.trim() && { catalogueNumber: catalogueNumber.trim() }),
+            ...(text.trim() && { text: text.trim() }),
+          }
+        : null;
+    if (!title.trim()) return null;
+    if (type === "book")
+      return { type, title: title.trim(), ...(author.trim() && { author: author.trim() }) };
+    const parsedYear = Number(year);
+    return {
+      type,
+      title: title.trim(),
+      ...(Number.isInteger(parsedYear) && parsedYear >= 1800 && { year: parsedYear }),
+    };
+  };
+
   const search = useMutation({
-    mutationFn: () =>
-      searchReleases(workspaceId, {
-        ...(catalogueNumber.trim() && { catalogueNumber: catalogueNumber.trim() }),
-        ...(text.trim() && { text: text.trim() }),
-      }),
+    mutationFn: (asked: ReleaseSearchQuery) => searchReleases(workspaceId, asked),
   });
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    setSubmitted(true);
     event.stopPropagation();
-    if (catalogueNumber.trim() || text.trim()) search.mutate();
+    setSubmitted(true);
+    const asked = query();
+    if (asked) search.mutate(asked);
+  };
+  const onEnter = (e: { key: string }) => e.key === "Enter" && submit(e as unknown as FormEvent);
+
+  const switchType = (value: string) => {
+    setType(value as SearchType);
+    setSubmitted(false);
+    search.reset();
   };
 
   const found = search.data;
-  const candidates = (found?.candidates ?? []) as (CandidateView & {
-    ids: Record<string, string>;
-  })[];
+  const candidates = (found?.candidates ?? []) as SearchCandidate[];
+  const missing = submitted && query() === null && t("common.queryRequired");
   return (
     <Stack gap="sm">
+      <SegmentedControl
+        aria-label={t("releaseSearch.type")}
+        style={{ alignSelf: "flex-start" }}
+        value={type}
+        onChange={switchType}
+        data={[
+          { value: "music", label: t("mediaTypes.music") },
+          { value: "book", label: t("mediaTypes.book") },
+          { value: "film", label: t("mediaTypes.film") },
+        ]}
+      />
       <Group align="flex-end" gap="sm" wrap="wrap">
-        <TextInput
-          label={t("releaseSearch.catalogueNumber")}
-          value={catalogueNumber}
-          onChange={(e) => setCatalogueNumber(e.currentTarget.value)}
-          onKeyDown={(e) => e.key === "Enter" && submit(e as unknown as FormEvent)}
-        />
-        <TextInput
-          style={{ flex: 1, minWidth: 200 }}
-          label={t("releaseSearch.text")}
-          description={t("releaseSearch.textHint")}
-          error={submitted && !catalogueNumber.trim() && !text.trim() && t("common.queryRequired")}
-          value={text}
-          onChange={(e) => setText(e.currentTarget.value)}
-          onKeyDown={(e) => e.key === "Enter" && submit(e as unknown as FormEvent)}
-        />
+        {type === "music" ? (
+          <>
+            <TextInput
+              label={t("releaseSearch.catalogueNumber")}
+              value={catalogueNumber}
+              onChange={(e) => setCatalogueNumber(e.currentTarget.value)}
+              onKeyDown={onEnter}
+            />
+            <TextInput
+              style={{ flex: 1, minWidth: 200 }}
+              label={t("releaseSearch.text")}
+              description={t("releaseSearch.textHint")}
+              error={missing}
+              value={text}
+              onChange={(e) => setText(e.currentTarget.value)}
+              onKeyDown={onEnter}
+            />
+          </>
+        ) : (
+          <TextInput
+            style={{ flex: 1, minWidth: 200 }}
+            label={t("releaseSearch.title")}
+            description={t(type === "film" ? "releaseSearch.filmHint" : "releaseSearch.bookHint")}
+            error={missing}
+            value={title}
+            onChange={(e) => setTitle(e.currentTarget.value)}
+            onKeyDown={onEnter}
+          />
+        )}
+        {type === "film" && (
+          <NumberInput
+            w={110}
+            label={t("releaseSearch.year")}
+            hideControls
+            allowDecimal={false}
+            allowNegative={false}
+            value={year}
+            onChange={(value) => setYear(String(value))}
+            onKeyDown={onEnter}
+          />
+        )}
+        {type === "book" && (
+          <TextInput
+            style={{ minWidth: 200 }}
+            label={t("releaseSearch.author")}
+            value={author}
+            onChange={(e) => setAuthor(e.currentTarget.value)}
+            onKeyDown={onEnter}
+          />
+        )}
         <Button leftSection={<IconSearch size={16} />} loading={search.isPending} onClick={submit}>
           {t("releaseSearch.search")}
         </Button>
@@ -79,7 +183,28 @@ export function ReleaseSearch({
           {t("lookup.failed")}
         </Alert>
       )}
-      {found?.unsupported && <Text size="sm">{t("releaseSearch.noSource")}</Text>}
+      {found?.unsupported && (
+        <Text size="sm">
+          {t(`releaseSearch.noSource_${type}`)}
+          {workspace?.role === "owner" && (
+            <>
+              {" "}
+              <Anchor
+                size="sm"
+                renderRoot={(props) => (
+                  <Link
+                    to="/workspaces/$workspaceId/settings"
+                    params={{ workspaceId }}
+                    {...props}
+                  />
+                )}
+              >
+                {t("releaseSearch.toSources")}
+              </Anchor>
+            </>
+          )}
+        </Text>
+      )}
       {found && !found.unsupported && candidates.length === 0 && (
         <Scene compact art={noResults}>
           <Text size="sm">{t("releaseSearch.none")}</Text>

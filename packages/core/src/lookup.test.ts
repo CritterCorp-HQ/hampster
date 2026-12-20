@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  type BookHit,
   bindingFormat,
   cleanTitle,
   compareCover,
@@ -7,6 +8,7 @@ import {
   creatorRole,
   emptyValues,
   languageCode,
+  mergeBookHits,
   mergeEqualCandidates,
   mergeSources,
   musicFormat,
@@ -202,5 +204,46 @@ describe("the same release at two sources", () => {
     );
     expect(sameRelease(bare, values({ title: "Nevermind", publisher: "Geffen" }))).toBe(false);
     expect(sameRelease(mb, bare)).toBe(false);
+  });
+});
+
+describe("mergeBookHits", () => {
+  const hit = (
+    id: "dnb" | "open-library" | "google-books",
+    key: string,
+    isbn: string | null,
+    values: Partial<SourceValues> = {},
+  ): BookHit => ({
+    ids: { [id]: key },
+    values: { ...emptyValues(), title: `Titel ${key}`, ...values },
+    isbn,
+    coverUrl: null,
+  });
+
+  it("joins hits with the same ISBN, collects their IDs and fills gaps", () => {
+    const { candidates, total } = mergeBookHits({
+      dnb: [hit("dnb", "1", "9783608939811", { publisher: "Klett-Cotta", language: "de" })],
+      "google-books": [hit("google-books", "g1", "9783608939811", { pages: 608, year: 2012 })],
+    });
+    expect(total).toBe(1);
+    expect(candidates[0]).toMatchObject({
+      ids: { dnb: "1", "google-books": "g1" },
+      values: { title: "Titel 1", publisher: "Klett-Cotta", pages: 608, year: 2012 },
+    });
+  });
+
+  it("keeps hits without ISBN apart, in the order of the sources' priority", () => {
+    const { candidates } = mergeBookHits({
+      "google-books": [hit("google-books", "g1", null)],
+      dnb: [hit("dnb", "d1", null, { language: "de" }), hit("dnb", "d2", null)],
+    });
+    expect(candidates.map((c) => c.values.title)).toEqual(["Titel d1", "Titel d2", "Titel g1"]);
+  });
+
+  it("cuts the list but reports the total", () => {
+    const hits = Array.from({ length: 25 }, (_, i) => hit("dnb", String(i), null));
+    const { candidates, total } = mergeBookHits({ dnb: hits });
+    expect(candidates).toHaveLength(20);
+    expect(total).toBe(25);
   });
 });

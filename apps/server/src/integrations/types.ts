@@ -1,4 +1,4 @@
-import type { SourceId, SourceValues } from "@hampster/core";
+import type { BookHit, SourceId, SourceValues } from "@hampster/core";
 import type { Throttle } from "./throttle.ts";
 
 /** What one source delivers for an ISBN. */
@@ -21,6 +21,12 @@ export interface SourceContext {
 /** A failure of one source: shown in its status, never fails the lookup. */
 export class SourceError extends Error {}
 
+/** What the title search of a book source is asked. */
+export interface BookQuery {
+  title: string;
+  author?: string | undefined;
+}
+
 export interface BookSource {
   id: SourceId;
   /** Hosts this source's covers may come from (`*.host` matches subdomains). */
@@ -29,6 +35,10 @@ export interface BookSource {
   throttle?: Throttle | undefined;
   /** `null`: the source doesn't know the book. Throws `SourceError` on any failure. */
   lookup(isbn: string, context: SourceContext): Promise<SourceResult | null>;
+  /** The editions that fit a title (and author), most relevant first (HAM-13). */
+  search?(query: BookQuery, context: SourceContext): Promise<BookHit[]>;
+  /** One edition by the ID this source gave it in `search`; `null` if it is gone. */
+  lookupById?(id: string, context: SourceContext): Promise<SourceResult | null>;
 }
 
 /** Sent to every source; Open Library asks for contact information (the project's page). */

@@ -21,6 +21,11 @@ Film data by title ([ADR 0109](../adr/0109-film-data-from-a-barcode-api-and-tmdb
   0/6/12/16/18), year (the German physical release if there is one, else the film's). Title, edition
   name, format and discs stay those of the retail title. Cast, genre and original title are not
   filled.
+- **Title search (HAM-14):** "Ohne Barcode suchen" with type film sends the typed title (and `year`)
+  to `search/movie` and lists TMDb's first 20 hits as TMDb ranks them, without the exact-title
+  filter of the barcode path; poster thumbnails are TMDb's `w185` images, shown by the browser in
+  the list only. Picking one asks `movie/<id>` and fills German title, director, running time, FSK
+  and year, but takes no poster as a cover. Without a key the search says so.
 - **Cover:** the retailer image comes first; TMDb's poster (`image.tmdb.org`) only if there is none.
   Fetched and stored by the server, never hotlinked.
 - **Snapshot:** stores the TMDb ID and the merged values, **not** TMDb's raw response (its caching

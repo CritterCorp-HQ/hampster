@@ -26,7 +26,7 @@ import {
   useCatalogMutations,
 } from "./catalog-api.ts";
 import { useLanguageName } from "./edition-form.tsx";
-import { ReleaseSearch } from "./release-search.tsx";
+import { ReleaseSearch, type SearchPrefill } from "./release-search.tsx";
 
 type Preview = Extract<RefreshPreview, { status: "differences" | "current" }>;
 
@@ -54,8 +54,8 @@ export function RefreshButton({
 }: {
   workspaceId: string;
   editionId: string;
-  /** For a record without barcode and snapshot: what the search starts with. */
-  prefill?: { catalogueNumber?: string; text?: string };
+  /** For a medium without barcode and stored IDs: what the search starts with. */
+  prefill?: SearchPrefill;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
